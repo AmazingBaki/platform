@@ -1,0 +1,517 @@
+import React, { useRef, useState } from "react";
+import {
+  MousePointer2,
+  Pentagon,
+  Square,
+  MapPin,
+  Eye,
+  EyeOff,
+  Trash2,
+  Upload,
+  Check,
+  X,
+  Layers,
+} from "lucide-react";
+import { api } from "../api";
+import { STATUS_META, type AppState, type MapShape } from "../types";
+
+type Tool = "select" | "polygon" | "rect" | "pin";
+
+interface Props {
+  state: AppState;
+  onStateChange: (next: AppState) => void;
+  notify: (msg: string) => void;
+}
+
+export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => {
+  const [artboardId, setArtboardId] = useState<string>(state.artboards[0]?.id || "");
+  const [tool, setTool] = useState<Tool>("select");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draftPts, setDraftPts] = useState<[number, number][]>([]);
+  const [rectStart, setRectStart] = useState<[number, number] | null>(null);
+  const [rectCur, setRectCur] = useState<[number, number] | null>(null);
+  const [dragVertex, setDragVertex] = useState<{ shapeId: string; idx: number } | null>(null);
+  const [localPts, setLocalPts] = useState<[number, number][] | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const artboard = state.artboards.find((a) => a.id === artboardId) || state.artboards[0];
+  const shapes = state.shapes.filter((s) => s.artboard_id === artboard?.id);
+  const selected = shapes.find((s) => s.id === selectedId) || null;
+  const unitMap = new Map(state.units.map((u) => [u.id, u]));
+
+  function getSvgPoint(e: React.MouseEvent<SVGSVGElement>): [number, number] {
+    const svg = svgRef.current!;
+    const rect = svg.getBoundingClientRect();
+    const w = artboard?.width || 1000;
+    const h = artboard?.height || 640;
+    const x = Math.round(((e.clientX - rect.left) / rect.width) * w);
+    const y = Math.round(((e.clientY - rect.top) / rect.height) * h);
+    return [Math.max(0, Math.min(w, x)), Math.max(0, Math.min(h, y))];
+  }
+
+  function getShapeColor(s: MapShape): string {
+    if (s.unit_id) {
+      const u = unitMap.get(s.unit_id);
+      if (u) return STATUS_META[u.status].color;
+    }
+    return s.color || "#3B82F6";
+  }
+
+  async function finishPolygon() {
+    if (!artboard || draftPts.length < 3) {
+      setDraftPts([]);
+      return;
+    }
+    const res = await api.createShape({
+      artboard_id: artboard.id,
+      type: "polygon",
+      label: `Полигон ${shapes.length + 1}`,
+      points: draftPts,
+      color: "#3B82F6",
+    });
+    onStateChange(res);
+    setSelectedId(res.id);
+    setDraftPts([]);
+    setTool("select");
+    notify("Полигон добавлен на план");
+  }
+
+  async function handleSvgClick(e: React.MouseEvent<SVGSVGElement>) {
+    if (!artboard) return;
+    const pt = getSvgPoint(e);
+
+    if (tool === "polygon") {
+      setDraftPts((prev) => [...prev, pt]);
+      return;
+    }
+
+    if (tool === "pin") {
+      const res = await api.createShape({
+        artboard_id: artboard.id,
+        type: "pin",
+        label: `Пин ${shapes.length + 1}`,
+        points: [pt],
+        color: "#38BDF8",
+      });
+      onStateChange(res);
+      setSelectedId(res.id);
+      setTool("select");
+      notify("Пин добавлен");
+    }
+  }
+
+  function handleSvgMouseDown(e: React.MouseEvent<SVGSVGElement>) {
+    if (tool === "rect") {
+      const pt = getSvgPoint(e);
+      setRectStart(pt);
+      setRectCur(pt);
+    }
+  }
+
+  function handleSvgMouseMove(e: React.MouseEvent<SVGSVGElement>) {
+    const pt = getSvgPoint(e);
+    if (tool === "rect" && rectStart) {
+      setRectCur(pt);
+      return;
+    }
+    if (dragVertex && selected) {
+      const base = localPts || selected.points;
+      const next = base.map((p, i) => (i === dragVertex.idx ? pt : p));
+      setLocalPts(next);
+    }
+  }
+
+  async function handleSvgMouseUp() {
+    if (tool === "rect" && rectStart && rectCur && artboard) {
+      const [x1, y1] = rectStart;
+      const [x2, y2] = rectCur;
+      if (Math.abs(x2 - x1) > 12 && Math.abs(y2 - y1) > 12) {
+        const pts: [number, number][] = [
+          [Math.min(x1, x2), Math.min(y1, y2)],
+          [Math.max(x1, x2), Math.min(y1, y2)],
+          [Math.max(x1, x2), Math.max(y1, y2)],
+          [Math.min(x1, x2), Math.max(y1, y2)],
+        ];
+        const res = await api.createShape({
+          artboard_id: artboard.id,
+          type: "rect",
+          label: `Область ${shapes.length + 1}`,
+          points: pts,
+          color: "#3B82F6",
+        });
+        onStateChange(res);
+        setSelectedId(res.id);
+        setTool("select");
+        notify("Прямоугольник добавлен");
+      }
+      setRectStart(null);
+      setRectCur(null);
+      return;
+    }
+
+    if (dragVertex && localPts) {
+      const res = await api.updateShape(dragVertex.shapeId, { points: localPts });
+      onStateChange(res);
+      setDragVertex(null);
+      setLocalPts(null);
+    }
+  }
+
+  async function handleUploadArtboard(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const name = file.name.replace(/\.[^.]+$/, "");
+      const res = await api.createArtboard({
+        name: name || "Новый этаж",
+        kind: "floor",
+        floor_number: state.artboards.length + 1,
+        image_url: String(reader.result),
+      });
+      onStateChange(res);
+      setArtboardId(res.id);
+      notify(`План «${name}» загружен`);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  async function patchSelected(patch: Partial<MapShape>) {
+    if (!selected) return;
+    const res = await api.updateShape(selected.id, patch);
+    onStateChange(res);
+  }
+
+  async function deleteSelected() {
+    if (!selected) return;
+    const res = await api.deleteShape(selected.id);
+    onStateChange(res);
+    setSelectedId(null);
+    notify("Слой удалён");
+  }
+
+  return (
+    <div className="editor-shell">
+      {/* LEFT SIDEBAR: ARTBOARDS & LAYERS */}
+      <aside className="panel sidebar-left">
+        <div className="panel-section">
+          <div className="panel-head">
+            <span className="panel-title">Артборды (Планы)</span>
+            <button type="button" className="mini-btn" onClick={() => fileRef.current?.click()} title="Загрузить свой план (PNG/JPG/SVG)">
+              <Upload size={13} /> Загрузить
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleUploadArtboard} />
+          </div>
+
+          <div className="list-col">
+            {state.artboards.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`list-item ${a.id === artboard?.id ? "active" : ""}`}
+                onClick={() => {
+                  setArtboardId(a.id);
+                  setSelectedId(null);
+                  setDraftPts([]);
+                }}
+              >
+                <span className="item-dot" style={{ background: a.kind === "masterplan" ? "#60A5FA" : "#34D399" }} />
+                <span className="truncate">{a.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel-section grow">
+          <div className="panel-head">
+            <span className="panel-title">
+              <Layers size={13} /> Слои ({shapes.length})
+            </span>
+          </div>
+          <div className="list-col scroll-y">
+            {shapes.map((s) => {
+              const col = getShapeColor(s);
+              return (
+                <div
+                  key={s.id}
+                  className={`layer-row ${s.id === selectedId ? "active" : ""}`}
+                  onClick={() => setSelectedId(s.id)}
+                >
+                  <span className="item-dot" style={{ background: col }} />
+                  <span className="truncate">{s.label}</span>
+                  <button
+                    type="button"
+                    className="icon-ghost"
+                    onClick={async (ev) => {
+                      ev.stopPropagation();
+                      const res = await api.updateShape(s.id, { visible: !s.visible });
+                      onStateChange(res);
+                    }}
+                    title="Скрыть / показать"
+                  >
+                    {s.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* CENTER CANVAS + TOOLBAR */}
+      <div className="editor-center">
+        <div className="editor-toolbar">
+          <div className="tool-group">
+            <button type="button" className={`tool-btn ${tool === "select" ? "active" : ""}`} onClick={() => { setTool("select"); setDraftPts([]); }}>
+              <MousePointer2 size={15} /> Выбор
+            </button>
+            <button type="button" className={`tool-btn ${tool === "polygon" ? "active" : ""}`} onClick={() => { setTool("polygon"); setSelectedId(null); setDraftPts([]); }}>
+              <Pentagon size={15} /> Полигон
+            </button>
+            <button type="button" className={`tool-btn ${tool === "rect" ? "active" : ""}`} onClick={() => { setTool("rect"); setSelectedId(null); setDraftPts([]); }}>
+              <Square size={15} /> Прямоугольник
+            </button>
+            <button type="button" className={`tool-btn ${tool === "pin" ? "active" : ""}`} onClick={() => { setTool("pin"); setSelectedId(null); setDraftPts([]); }}>
+              <MapPin size={15} /> Пин
+            </button>
+          </div>
+
+          {tool === "polygon" && (
+            <div className="tool-hint">
+              <span>Кликайте по плану, чтобы расставить вершины ({draftPts.length})</span>
+              {draftPts.length >= 3 && (
+                <button type="button" className="btn-accent sm" onClick={finishPolygon}>
+                  <Check size={14} /> Завершить
+                </button>
+              )}
+              {draftPts.length > 0 && (
+                <button type="button" className="mini-btn" onClick={() => setDraftPts([])}>
+                  <X size={13} /> Отмена
+                </button>
+              )}
+            </div>
+          )}
+
+          {tool === "select" && (
+            <span className="tool-hint muted">Кликните по фигуре — потяните белые вершины для редактирования</span>
+          )}
+        </div>
+
+        <div className="canvas-stage">
+          {artboard && (
+            <div className="canvas-frame" style={{ aspectRatio: `${artboard.width} / ${artboard.height}` }}>
+              <img src={artboard.image_url} alt={artboard.name} className="canvas-img" draggable={false} />
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${artboard.width} ${artboard.height}`}
+                preserveAspectRatio="none"
+                className={`canvas-svg tool-${tool}`}
+                onClick={handleSvgClick}
+                onDoubleClick={tool === "polygon" ? finishPolygon : undefined}
+                onMouseDown={handleSvgMouseDown}
+                onMouseMove={handleSvgMouseMove}
+                onMouseUp={handleSvgMouseUp}
+              >
+                {shapes.filter((s) => s.visible).map((s) => {
+                  const col = getShapeColor(s);
+                  const isSel = s.id === selectedId;
+                  const pts = isSel && localPts ? localPts : s.points;
+
+                  if (s.type === "pin" && pts[0]) {
+                    const [px, py] = pts[0];
+                    return (
+                      <g
+                        key={s.id}
+                        className="svg-shape"
+                        onClick={(e) => {
+                          if (tool !== "select") return;
+                          e.stopPropagation();
+                          setSelectedId(s.id);
+                        }}
+                      >
+                        <circle cx={px} cy={py} r={isSel ? 18 : 13} fill={col} fillOpacity={0.28} />
+                        <circle cx={px} cy={py} r={7} fill={col} stroke="#FFFFFF" strokeWidth={isSel ? 2.5 : 1.6} />
+                      </g>
+                    );
+                  }
+
+                  const polyStr = pts.map(([x, y]) => `${x},${y}`).join(" ");
+                  const cx = pts.reduce((a, p) => a + p[0], 0) / Math.max(1, pts.length);
+                  const cy = pts.reduce((a, p) => a + p[1], 0) / Math.max(1, pts.length);
+
+                  return (
+                    <g key={s.id}>
+                      <polygon
+                        points={polyStr}
+                        fill={col}
+                        fillOpacity={isSel ? 0.36 : 0.22}
+                        stroke={isSel ? "#FFFFFF" : col}
+                        strokeWidth={isSel ? 2.4 : 1.6}
+                        className="svg-shape"
+                        onClick={(e) => {
+                          if (tool !== "select") return;
+                          e.stopPropagation();
+                          setSelectedId(s.id);
+                        }}
+                      />
+                      <text x={cx} y={cy} textAnchor="middle" fill="#F8FAFC" fontSize="13" fontWeight="600" pointerEvents="none">
+                        {s.label}
+                      </text>
+                      {isSel &&
+                        pts.map(([vx, vy], idx) => (
+                          <circle
+                            key={idx}
+                            cx={vx}
+                            cy={vy}
+                            r={6}
+                            fill="#FFFFFF"
+                            stroke="#3B82F6"
+                            strokeWidth={2}
+                            style={{ cursor: "grab" }}
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              setDragVertex({ shapeId: s.id, idx });
+                              setLocalPts(pts);
+                            }}
+                          />
+                        ))}
+                    </g>
+                  );
+                })}
+
+                {/* Polygon Draft */}
+                {draftPts.length > 0 && (
+                  <g>
+                    <polyline
+                      points={draftPts.map(([x, y]) => `${x},${y}`).join(" ")}
+                      fill="rgba(59,130,246,0.22)"
+                      stroke="#60A5FA"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                    {draftPts.map(([x, y], i) => (
+                      <circle key={i} cx={x} cy={y} r={5} fill="#60A5FA" stroke="#FFF" strokeWidth={1.5} />
+                    ))}
+                  </g>
+                )}
+
+                {/* Rect Draft */}
+                {rectStart && rectCur && (
+                  <rect
+                    x={Math.min(rectStart[0], rectCur[0])}
+                    y={Math.min(rectStart[1], rectCur[1])}
+                    width={Math.abs(rectCur[0] - rectStart[0])}
+                    height={Math.abs(rectCur[1] - rectStart[1])}
+                    fill="rgba(59,130,246,0.2)"
+                    stroke="#60A5FA"
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                  />
+                )}
+              </svg>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* RIGHT INSPECTOR */}
+      <aside className="panel sidebar-right">
+        <div className="panel-head">
+          <span className="panel-title">Инспектор слоя</span>
+          {selected && (
+            <button type="button" className="icon-ghost danger" onClick={deleteSelected} title="Удалить фигуру">
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
+
+        {!selected ? (
+          <div className="empty-inspector">
+            Выберите полигон или пин на плане — либо нарисуйте новый с помощью панели сверху.
+          </div>
+        ) : (
+          <div className="inspector-form">
+            <label className="field">
+              <span>Название слоя</span>
+              <input
+                value={selected.label}
+                onChange={(e) => patchSelected({ label: e.target.value })}
+              />
+            </label>
+
+            <label className="field">
+              <span>Привязать к квартире (CRM)</span>
+              <select
+                value={selected.unit_id || ""}
+                onChange={(e) => patchSelected({ unit_id: e.target.value || null, target_artboard_id: null })}
+              >
+                <option value="">— Не привязано —</option>
+                {state.units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.code} · {u.rooms}К · {u.area} м² ({STATUS_META[u.status].label})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="field">
+              <span>Или переход на другой план (этаж)</span>
+              <select
+                value={selected.target_artboard_id || ""}
+                onChange={(e) => patchSelected({ target_artboard_id: e.target.value || null, unit_id: null })}
+              >
+                <option value="">— Нет перехода —</option>
+                {state.artboards
+                  .filter((a) => a.id !== artboard?.id)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            {!selected.unit_id && (
+              <label className="field">
+                <span>Цвет области</span>
+                <div className="color-row">
+                  <input
+                    type="color"
+                    value={selected.color}
+                    onChange={(e) => patchSelected({ color: e.target.value })}
+                  />
+                  <span className="mono">{selected.color}</span>
+                </div>
+              </label>
+            )}
+
+            <label className="field">
+              <span>Заголовок тултипа</span>
+              <input
+                value={selected.tooltip_title}
+                onChange={(e) => patchSelected({ tooltip_title: e.target.value })}
+              />
+            </label>
+
+            <label className="field">
+              <span>Описание тултипа</span>
+              <textarea
+                rows={3}
+                value={selected.tooltip_body}
+                onChange={(e) => patchSelected({ tooltip_body: e.target.value })}
+              />
+            </label>
+
+            {selected.unit_id && (
+              <div className="sync-note">
+                Цвет полигона автоматически синхронизируется со статусом квартиры в CRM и Шахматке.
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+};
