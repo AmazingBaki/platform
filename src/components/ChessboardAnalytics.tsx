@@ -5,11 +5,16 @@ import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Unit, type U
 
 interface Props {
   state: AppState;
+  projectId: string;
   onStateChange: (next: AppState) => void;
   notify: (msg: string) => void;
 }
 
-export const ChessboardAnalytics: React.FC<Props> = ({ state, onStateChange, notify }) => {
+export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
+  const projUnits = state.units.filter((u) => u.project_id === projectId);
+  const projDeals = state.deals.filter((d) => d.project_id === projectId);
+  const activeProj = state.projects.find((p) => p.id === projectId);
+  const isAdmin = state.user.role === "admin";
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [newCode, setNewCode] = useState("A-401");
@@ -19,19 +24,19 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, onStateChange, not
   const [newPpm, setNewPpm] = useState(1380);
 
   // Analytics calculations
-  const soldUnits = state.units.filter((u) => u.status === "sold");
-  const reservedUnits = state.units.filter((u) => u.status === "reserved");
-  const availUnits = state.units.filter((u) => u.status === "available");
+  const soldUnits = projUnits.filter((u) => u.status === "sold");
+  const reservedUnits = projUnits.filter((u) => u.status === "reserved");
+  const availUnits = projUnits.filter((u) => u.status === "available");
 
   const soldRevenue = soldUnits.reduce((s, u) => s + u.price, 0);
   const reservedValue = reservedUnits.reduce((s, u) => s + u.price, 0);
   const availValue = availUnits.reduce((s, u) => s + u.price, 0);
   const soldArea = soldUnits.reduce((s, u) => s + u.area, 0);
-  const totalArea = state.units.reduce((s, u) => s + u.area, 0);
-  const convRate = state.deals.length ? Math.round((state.deals.filter((d) => d.stage === "paid").length / state.deals.length) * 100) : 0;
+  const totalArea = projUnits.reduce((s, u) => s + u.area, 0);
+  const convRate = projDeals.length ? Math.round((projDeals.filter((d) => d.stage === "paid").length / projDeals.length) * 100) : 0;
 
   // Group units by floor descending (like real estate chessboard)
-  const floors = Array.from(new Set(state.units.map((u) => u.floor))).sort((a, b) => b - a);
+  const floors = Array.from(new Set(projUnits.map((u) => u.floor))).sort((a, b) => b - a);
 
   async function setUnitStatus(unit: Unit, status: UnitStatus) {
     const res = await api.updateUnit(unit.id, { status });
@@ -43,6 +48,7 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, onStateChange, not
   async function handleAddUnit(e: React.FormEvent) {
     e.preventDefault();
     const res = await api.createUnit({
+      project_id: projectId,
       code: newCode.trim(),
       floor: newFloor,
       rooms: newRooms,
@@ -86,12 +92,14 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, onStateChange, not
         <div className="panel chess-main">
           <div className="panel-head">
             <div>
-              <span className="panel-title">Шахматка ЖК «Ала-Тоо»</span>
+              <span className="panel-title">Шахматка · {activeProj?.name}</span>
               <p className="muted small">Кликните по квартире, чтобы мгновенно изменить её статус на всех интерактивных планах.</p>
             </div>
-            <button type="button" className="btn-accent sm" onClick={() => setShowAdd(!showAdd)}>
-              <Plus size={14} /> Добавить квартиру
-            </button>
+            {isAdmin && (
+              <button type="button" className="btn-accent sm" onClick={() => setShowAdd(!showAdd)}>
+                <Plus size={14} /> Добавить квартиру
+              </button>
+            )}
           </div>
 
           {showAdd && (
@@ -110,7 +118,7 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, onStateChange, not
               <div key={fl} className="chess-floor-row">
                 <div className="chess-floor-label mono">{fl} этаж</div>
                 <div className="chess-cells">
-                  {state.units
+                  {projUnits
                     .filter((u) => u.floor === fl)
                     .map((u) => {
                       const st = STATUS_META[u.status];
@@ -170,8 +178,8 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, onStateChange, not
             <span className="panel-title">Сделки по этапам</span>
             <div className="funnel-bars">
               {DEAL_STAGES.map((st) => {
-                const cnt = state.deals.filter((d) => d.stage === st.key).length;
-                const pct = state.deals.length ? Math.round((cnt / state.deals.length) * 100) : 0;
+                const cnt = projDeals.filter((d) => d.stage === st.key).length;
+                const pct = projDeals.length ? Math.round((cnt / projDeals.length) * 100) : 0;
                 return (
                   <div key={st.key} className="funnel-row">
                     <div className="funnel-meta">

@@ -1,13 +1,12 @@
 import React, { useState } from "react";
-import { ArrowLeft, Compass, Settings2, X } from "lucide-react";
+import { ArrowLeft, Compass, X } from "lucide-react";
 import { api } from "../api";
-import { formatMoney, STATUS_META, type AppState, type Unit } from "../types";
+import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
 
 interface Props {
-  state: AppState;
-  onStateChange: (next: AppState) => void;
+  data: PublicProjectState;
+  onDataChange: (next: PublicProjectState) => void;
   notify: (msg: string) => void;
-  onOpenAdmin: () => void;
 }
 
 type Step = "facade" | "floor" | "unit";
@@ -104,9 +103,10 @@ const IndividualUnitBlueprint: React.FC<{ unit: Unit }> = ({ unit }) => {
   );
 };
 
-export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, onOpenAdmin }) => {
-  const facadeArtboard = state.artboards.find((a) => a.kind === "masterplan") || state.artboards[0];
-  const floorArtboards = state.artboards.filter((a) => a.kind === "floor").sort((a, b) => a.floor_number - b.floor_number);
+export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) => {
+  const { project } = data;
+  const facadeArtboard = data.artboards.find((a) => a.kind === "masterplan") || data.artboards[0];
+  const floorArtboards = data.artboards.filter((a) => a.kind === "floor").sort((a, b) => a.floor_number - b.floor_number);
 
   const [step, setStep] = useState<Step>("facade");
   const [activeFloorId, setActiveFloorId] = useState<string>(floorArtboards[0]?.id || "");
@@ -116,20 +116,19 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
   const [unitTab, setUnitTab] = useState<"cad" | "rooms">("cad");
   const [showBookingModal, setShowBookingModal] = useState(false);
 
-  // Booking form state
   const [clientName, setClientName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [reserveNow, setReserveNow] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const unitMap = new Map(state.units.map((u) => [u.id, u]));
+  const unitMap = new Map(data.units.map((u) => [u.id, u]));
   const activeFloor = floorArtboards.find((a) => a.id === activeFloorId) || floorArtboards[0];
   const hoveredUnit = hoveredUnitId ? unitMap.get(hoveredUnitId) || null : null;
   const selectedUnit = selectedUnitId ? unitMap.get(selectedUnitId) || null : null;
 
   function getFreeCountForFloor(floorNum: number): number {
-    return state.units.filter((u) => u.floor === floorNum && u.status === "available").length;
+    return data.units.filter((u) => u.floor === floorNum && u.status === "available").length;
   }
 
   async function handleBooking(e: React.FormEvent) {
@@ -137,56 +136,48 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
     if (!selectedUnit || !clientName.trim() || !phone.trim()) return;
     setSubmitting(true);
     try {
-      const res = await api.createDeal({
+      const res = await api.submitPublicLead(project.slug, {
         client_name: clientName.trim(),
         phone: phone.trim(),
         email: email.trim(),
         unit_id: selectedUnit.id,
-        stage: reserveNow && selectedUnit.status === "available" ? "reserved" : "new",
         budget: selectedUnit.price,
-        source: "Витрина ЖК",
+        source: "Встроенный виджет",
         notes: `Заявка с планировки кв. ${selectedUnit.code} (${selectedUnit.floor} этаж)`,
         reserve_unit: reserveNow,
       });
-      onStateChange(res);
+      onDataChange(res);
       setShowBookingModal(false);
       setClientName("");
       setPhone("");
       setEmail("");
-      notify(`Заявка по кв. ${selectedUnit.code} принята и передана в CRM`);
+      notify(`Заявка по кв. ${selectedUnit.code} принята!`);
     } finally {
       setSubmitting(false);
     }
   }
 
-  // =========================================================================
-  // STEP 1 — FULL-VIEWPORT PHOTOREALISTIC FACADE (o2.kg style)
-  // =========================================================================
   if (step === "facade" && facadeArtboard) {
-    const facadeShapes = state.shapes.filter((s) => s.artboard_id === facadeArtboard.id && s.visible);
+    const facadeShapes = data.shapes.filter((s) => s.artboard_id === facadeArtboard.id && s.visible);
 
     return (
       <div className="o2-facade-screen">
         <img src={facadeArtboard.image_url} alt={facadeArtboard.name} className="o2-facade-bg" draggable={false} />
         <div className="o2-facade-vignette" aria-hidden="true" />
 
-        {/* Minimal Floating Header Chrome */}
         <div className="o2-facade-top">
-          <div className="o2-project-badge">ЖК «АЛА-ТОО»</div>
+          <div className="o2-project-badge">{project.name}</div>
           <p className="o2-facade-hint">Наведите мышкой и нажмите на выбранный этаж</p>
-          <button type="button" className="o2-admin-pill" onClick={onOpenAdmin}>
-            <Settings2 size={14} /> CRM · Редактор
-          </button>
+          <div />
         </div>
 
-        {/* Exact SVG Floor Bands Overlay */}
         <svg
           viewBox={`0 0 ${facadeArtboard.width} ${facadeArtboard.height}`}
           preserveAspectRatio="xMidYMid slice"
           className="o2-facade-svg"
         >
           {facadeShapes.map((s) => {
-            const targetFloor = state.artboards.find((a) => a.id === s.target_artboard_id);
+            const targetFloor = data.artboards.find((a) => a.id === s.target_artboard_id);
             const flNum = targetFloor?.floor_number || 0;
             const isHot = hoveredFloorNum === flNum;
             const polyStr = s.points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -210,7 +201,6 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
           })}
         </svg>
 
-        {/* Crisp White Floating Floor Info Card (appears on hover) */}
         <div className={`o2-floor-float ${hoveredFloorNum ? "show" : ""}`}>
           <div className="o2-ff-block">
             <span className="o2-ff-label">Этаж</span>
@@ -225,27 +215,22 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
           </div>
         </div>
 
-        {/* Bottom-Left Subtle Complex Specs */}
         <div className="o2-facade-foot">
-          <span>Этажей: 6</span>
+          <span>Этажей: {project.floors_count}</span>
           <span>·</span>
-          <span>Сдача: IV квартал 2026</span>
+          <span>Сдача: {project.delivery_date}</span>
           <span>·</span>
-          <span>Свободно квартир: {state.units.filter((u) => u.status === "available").length}</span>
+          <span>Свободно квартир: {data.units.filter((u) => u.status === "available").length}</span>
         </div>
       </div>
     );
   }
 
-  // =========================================================================
-  // STEP 2 — PURE-WHITE ARCHITECTURAL FLOOR PLAN (o2.kg style)
-  // =========================================================================
   if (step === "floor" && activeFloor) {
-    const floorShapes = state.shapes.filter((s) => s.artboard_id === activeFloor.id && s.visible);
+    const floorShapes = data.shapes.filter((s) => s.artboard_id === activeFloor.id && s.visible);
 
     return (
       <div className="o2-floor-screen">
-        {/* Top Navigation Row */}
         <header className="o2-floor-header">
           <button
             type="button"
@@ -258,7 +243,6 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
             <ArrowLeft size={15} /> К выбору этажа
           </button>
 
-          {/* Horizontal Floor Switcher */}
           <div className="o2-floor-switcher">
             <span className="o2-fs-label">Этажи</span>
             <div className="o2-fs-pills">
@@ -278,12 +262,9 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
             </div>
           </div>
 
-          <button type="button" className="o2-admin-pill light" onClick={onOpenAdmin}>
-            <Settings2 size={14} /> CRM · Редактор
-          </button>
+          <span className="muted small">{project.name}</span>
         </header>
 
-        {/* Main White Blueprint + Right Info Sidebar */}
         <div className="o2-floor-body">
           <div className="o2-floor-canvas-area">
             <div className="o2-blueprint-frame">
@@ -327,53 +308,28 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
             </div>
           </div>
 
-          {/* Right Architectural Sidebar */}
           <aside className="o2-floor-sidebar">
             <CompassRose />
-
             <div className="o2-metrics-stack">
-              <div className="o2-metric-row">
-                <span>Подъезд</span>
-                <strong>{hoveredUnit ? hoveredUnit.building : "—"}</strong>
-              </div>
-              <div className="o2-metric-row">
-                <span>№ квартиры</span>
-                <strong>{hoveredUnit ? hoveredUnit.code : "—"}</strong>
-              </div>
-              <div className="o2-metric-row">
-                <span>Площадь</span>
-                <strong>{hoveredUnit ? `${hoveredUnit.area} м²` : "—"}</strong>
-              </div>
-              <div className="o2-metric-row">
-                <span>Комнат</span>
-                <strong>{hoveredUnit ? hoveredUnit.rooms : "—"}</strong>
-              </div>
-              <div className="o2-metric-row">
-                <span>Стоимость</span>
-                <strong>{hoveredUnit ? formatMoney(hoveredUnit.price) : "—"}</strong>
-              </div>
-              <div className="o2-metric-row subtle">
-                <span>Сдача проекта</span>
-                <strong>IV кв. 2026</strong>
-              </div>
+              <div className="o2-metric-row"><span>Подъезд</span><strong>{hoveredUnit ? hoveredUnit.building : "—"}</strong></div>
+              <div className="o2-metric-row"><span>№ квартиры</span><strong>{hoveredUnit ? hoveredUnit.code : "—"}</strong></div>
+              <div className="o2-metric-row"><span>Площадь</span><strong>{hoveredUnit ? `${hoveredUnit.area} м²` : "—"}</strong></div>
+              <div className="o2-metric-row"><span>Комнат</span><strong>{hoveredUnit ? hoveredUnit.rooms : "—"}</strong></div>
+              <div className="o2-metric-row"><span>Стоимость</span><strong>{hoveredUnit ? formatMoney(hoveredUnit.price) : "—"}</strong></div>
+              <div className="o2-metric-row subtle"><span>Сдача проекта</span><strong>{project.delivery_date}</strong></div>
             </div>
-
             <div className="o2-legend">
               <div><span className="dot" style={{ background: "#1E7E5A" }} /> Доступно к продаже</div>
               <div><span className="dot" style={{ background: "#CFA255" }} /> Забронировано</div>
               <div><span className="dot" style={{ background: "#94A3B8" }} /> Продано</div>
             </div>
-
-            <div className="o2-address">Адрес: ул. Токомбаева, 26</div>
+            <div className="o2-address">Адрес: {project.address}</div>
           </aside>
         </div>
       </div>
     );
   }
 
-  // =========================================================================
-  // STEP 3 — INDIVIDUAL APARTMENT DETAIL GALLERY (o2.kg warm off-white)
-  // =========================================================================
   if (step === "unit" && selectedUnit) {
     const breakdown = getRoomBreakdown(selectedUnit);
     const wingIdx = Number(selectedUnit.code.slice(-1)) || 1;
@@ -386,29 +342,18 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
           </button>
 
           <div className="o2-unit-tabs">
-            <button
-              type="button"
-              className={`o2-utab ${unitTab === "cad" ? "active" : ""}`}
-              onClick={() => setUnitTab("cad")}
-            >
+            <button type="button" className={`o2-utab ${unitTab === "cad" ? "active" : ""}`} onClick={() => setUnitTab("cad")}>
               2D Планировка
             </button>
-            <button
-              type="button"
-              className={`o2-utab ${unitTab === "rooms" ? "active" : ""}`}
-              onClick={() => setUnitTab("rooms")}
-            >
+            <button type="button" className={`o2-utab ${unitTab === "rooms" ? "active" : ""}`} onClick={() => setUnitTab("rooms")}>
               Экспликация комнат
             </button>
           </div>
 
-          <button type="button" className="o2-admin-pill light" onClick={onOpenAdmin}>
-            <Settings2 size={14} /> CRM · Редактор
-          </button>
+          <span className="muted small">{project.name}</span>
         </header>
 
         <div className="o2-unit-body">
-          {/* Left/Center CAD Drawing + Street Key-Plan */}
           <div className="o2-unit-visual-col">
             <div className="o2-unit-stage">
               {unitTab === "cad" ? (
@@ -428,7 +373,6 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
               )}
             </div>
 
-            {/* Bottom-Left Orientation Key-Plan with Streets */}
             <div className="o2-keyplan">
               <CompassRose />
               <div className="o2-keyplan-map">
@@ -438,17 +382,16 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
                   <rect x="20" y="56" width="66" height="36" fill={wingIdx === 3 ? "#CFA255" : "#E5E7EB"} stroke="#9CA3AF" />
                   <rect x="92" y="56" width="66" height="36" fill={wingIdx === 4 ? "#CFA255" : "#E5E7EB"} stroke="#9CA3AF" />
                 </svg>
-                <span className="o2-street">ул. Токомбаева · ул. Байтик Баатыра</span>
+                <span className="o2-street">{project.address}</span>
               </div>
             </div>
           </div>
 
-          {/* Right White Summary Card */}
           <aside className="o2-unit-summary">
             <div className="o2-us-head">
               <span className="o2-room-circle">{selectedUnit.rooms}</span>
               <div>
-                <span className="o2-us-kicker">ЖК «Ала-Тоо»</span>
+                <span className="o2-us-kicker">{project.name}</span>
                 <h1>Квартира № {selectedUnit.code}</h1>
               </div>
             </div>
@@ -459,7 +402,7 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
 
             <div className="o2-us-grid">
               <div><span>Подъезд</span><strong>{selectedUnit.building}</strong></div>
-              <div><span>Этаж</span><strong>{selectedUnit.floor} из 6</strong></div>
+              <div><span>Этаж</span><strong>{selectedUnit.floor} из {project.floors_count}</strong></div>
               <div><span>Площадь</span><strong>{selectedUnit.area} м²</strong></div>
               <div><span>Комнат</span><strong>{selectedUnit.rooms}</strong></div>
             </div>
@@ -472,17 +415,12 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
 
             {selectedUnit.notes && <p className="o2-us-notes">{selectedUnit.notes}</p>}
 
-            <button
-              type="button"
-              className="o2-gold-cta"
-              onClick={() => setShowBookingModal(true)}
-            >
+            <button type="button" className="o2-gold-cta" onClick={() => setShowBookingModal(true)}>
               Оставить заявку →
             </button>
           </aside>
         </div>
 
-        {/* Centered White Booking Modal (Pre-filled CRM Handoff) */}
         {showBookingModal && (
           <div className="o2-modal-bg" onClick={() => setShowBookingModal(false)}>
             <form className="o2-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBooking}>
@@ -490,7 +428,7 @@ export const PublicViewer: React.FC<Props> = ({ state, onStateChange, notify, on
                 <X size={18} />
               </button>
               <span className="o2-m-sub">Жилой комплекс</span>
-              <h2 className="o2-m-title">ЖК «АЛА-ТОО»</h2>
+              <h2 className="o2-m-title">{project.name}</h2>
 
               <div className="o2-m-specs">
                 <div><span>Этаж</span><strong>{selectedUnit.floor}</strong></div>

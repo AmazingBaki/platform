@@ -19,12 +19,15 @@ type Tool = "select" | "polygon" | "rect" | "pin";
 
 interface Props {
   state: AppState;
+  projectId: string;
   onStateChange: (next: AppState) => void;
   notify: (msg: string) => void;
 }
 
-export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => {
-  const [artboardId, setArtboardId] = useState<string>(state.artboards[0]?.id || "");
+export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
+  const projArtboards = state.artboards.filter((a) => a.project_id === projectId);
+  const projUnits = state.units.filter((u) => u.project_id === projectId);
+  const [artboardId, setArtboardId] = useState<string>(projArtboards[0]?.id || "");
   const [tool, setTool] = useState<Tool>("select");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftPts, setDraftPts] = useState<[number, number][]>([]);
@@ -35,10 +38,10 @@ export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const artboard = state.artboards.find((a) => a.id === artboardId) || state.artboards[0];
+  const artboard = projArtboards.find((a) => a.id === artboardId) || projArtboards[0];
   const shapes = state.shapes.filter((s) => s.artboard_id === artboard?.id);
   const selected = shapes.find((s) => s.id === selectedId) || null;
-  const unitMap = new Map(state.units.map((u) => [u.id, u]));
+  const unitMap = new Map(projUnits.map((u) => [u.id, u]));
 
   function getSvgPoint(e: React.MouseEvent<SVGSVGElement>): [number, number] {
     const svg = svgRef.current!;
@@ -165,9 +168,10 @@ export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => 
     reader.onload = async () => {
       const name = file.name.replace(/\.[^.]+$/, "");
       const res = await api.createArtboard({
+        project_id: projectId,
         name: name || "Новый этаж",
         kind: "floor",
-        floor_number: state.artboards.length + 1,
+        floor_number: projArtboards.length + 1,
         image_url: String(reader.result),
       });
       onStateChange(res);
@@ -206,7 +210,7 @@ export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => 
           </div>
 
           <div className="list-col">
-            {state.artboards.map((a) => (
+            {projArtboards.map((a) => (
               <button
                 key={a.id}
                 type="button"
@@ -448,7 +452,7 @@ export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => 
                 onChange={(e) => patchSelected({ unit_id: e.target.value || null, target_artboard_id: null })}
               >
                 <option value="">— Не привязано —</option>
-                {state.units.map((u) => (
+                {projUnits.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.code} · {u.rooms}К · {u.area} м² ({STATUS_META[u.status].label})
                   </option>
@@ -463,7 +467,7 @@ export const MapEditor: React.FC<Props> = ({ state, onStateChange, notify }) => 
                 onChange={(e) => patchSelected({ target_artboard_id: e.target.value || null, unit_id: null })}
               >
                 <option value="">— Нет перехода —</option>
-                {state.artboards
+                {projArtboards
                   .filter((a) => a.id !== artboard?.id)
                   .map((a) => (
                     <option key={a.id} value={a.id}>

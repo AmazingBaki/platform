@@ -1,9 +1,30 @@
+export type UserRole = "admin" | "manager";
 export type UnitStatus = "available" | "reserved" | "sold";
 export type DealStage = "new" | "viewing" | "reserved" | "contract" | "paid";
 export type ShapeType = "polygon" | "rect" | "pin";
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  created_at?: string;
+}
+
+export interface Project {
+  id: string;
+  slug: string;
+  name: string;
+  address: string;
+  delivery_date: string;
+  floors_count: number;
+  accent_color: string;
+  created_at: string;
+}
+
 export interface Artboard {
   id: string;
+  project_id: string;
   name: string;
   kind: "masterplan" | "floor";
   floor_number: number;
@@ -15,6 +36,7 @@ export interface Artboard {
 
 export interface Unit {
   id: string;
+  project_id: string;
   code: string;
   building: string;
   floor: number;
@@ -42,6 +64,7 @@ export interface MapShape {
 
 export interface Deal {
   id: string;
+  project_id: string;
   client_name: string;
   phone: string;
   email: string;
@@ -55,24 +78,34 @@ export interface Deal {
 }
 
 export interface AppState {
+  user: AuthUser;
+  projects: Project[];
   artboards: Artboard[];
   units: Unit[];
   shapes: MapShape[];
   deals: Deal[];
+  users: AuthUser[];
+}
+
+export interface PublicProjectState {
+  project: Project;
+  artboards: Artboard[];
+  units: Unit[];
+  shapes: MapShape[];
 }
 
 export const STATUS_META: Record<UnitStatus, { label: string; color: string; bg: string }> = {
-  available: { label: "Свободно", color: "#22C55E", bg: "rgba(34,197,94,0.22)" },
-  reserved: { label: "Бронь", color: "#F59E0B", bg: "rgba(245,158,11,0.24)" },
-  sold: { label: "Продано", color: "#EF4444", bg: "rgba(239,68,68,0.20)" },
+  available: { label: "Свободно", color: "#1E7E5A", bg: "rgba(30,126,90,0.14)" },
+  reserved: { label: "Бронь", color: "#C48824", bg: "rgba(207,162,85,0.18)" },
+  sold: { label: "Продано", color: "#94A3B8", bg: "rgba(148,163,184,0.18)" },
 };
 
 export const DEAL_STAGES: { key: DealStage; label: string; color: string }[] = [
-  { key: "new", label: "Новый лид", color: "#60A5FA" },
-  { key: "viewing", label: "Показ", color: "#A78BFA" },
-  { key: "reserved", label: "Бронь", color: "#F59E0B" },
-  { key: "contract", label: "Договор", color: "#38BDF8" },
-  { key: "paid", label: "Оплачено", color: "#22C55E" },
+  { key: "new", label: "Новый лид", color: "#3B82F6" },
+  { key: "viewing", label: "Показ", color: "#8B5CF6" },
+  { key: "reserved", label: "Бронь", color: "#CFA255" },
+  { key: "contract", label: "Договор", color: "#0EA5E9" },
+  { key: "paid", label: "Оплачено", color: "#1E7E5A" },
 ];
 
 export function formatMoney(n: number): string {

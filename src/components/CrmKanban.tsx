@@ -5,11 +5,14 @@ import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Deal, type D
 
 interface Props {
   state: AppState;
+  projectId: string;
   onStateChange: (next: AppState) => void;
   notify: (msg: string) => void;
 }
 
-export const CrmKanban: React.FC<Props> = ({ state, onStateChange, notify }) => {
+export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
+  const projDeals = state.deals.filter((d) => d.project_id === projectId);
+  const projUnits = state.units.filter((u) => u.project_id === projectId);
   const [dragId, setDragId] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [clientName, setClientName] = useState("");
@@ -18,7 +21,7 @@ export const CrmKanban: React.FC<Props> = ({ state, onStateChange, notify }) => 
   const [source, setSource] = useState("Telegram");
   const [notes, setNotes] = useState("");
 
-  const unitMap = new Map(state.units.map((u) => [u.id, u]));
+  const unitMap = new Map(projUnits.map((u) => [u.id, u]));
 
   async function moveDeal(deal: Deal, stage: DealStage) {
     if (deal.stage === stage) return;
@@ -39,6 +42,7 @@ export const CrmKanban: React.FC<Props> = ({ state, onStateChange, notify }) => 
     if (!clientName.trim()) return;
     const unit = unitId ? unitMap.get(unitId) : null;
     const res = await api.createDeal({
+      project_id: projectId,
       client_name: clientName.trim(),
       phone: phone.trim(),
       unit_id: unitId || null,
@@ -72,7 +76,7 @@ export const CrmKanban: React.FC<Props> = ({ state, onStateChange, notify }) => 
 
       <div className="kanban-board">
         {DEAL_STAGES.map((stage, sIdx) => {
-          const items = state.deals.filter((d) => d.stage === stage.key);
+          const items = projDeals.filter((d) => d.stage === stage.key);
           const total = items.reduce((sum, d) => sum + Number(d.budget || 0), 0);
 
           return (
@@ -174,7 +178,7 @@ export const CrmKanban: React.FC<Props> = ({ state, onStateChange, notify }) => 
               <span>Квартира</span>
               <select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                 <option value="">— Без привязки —</option>
-                {state.units.map((u) => (
+                {projUnits.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.code} · {u.rooms}К · {u.area} м² · {formatMoney(u.price)} ({STATUS_META[u.status].label})
                   </option>
