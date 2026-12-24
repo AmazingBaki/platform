@@ -10,6 +10,9 @@ interface Props {
   notify: (msg: string) => void;
   shortlistIds?: string[];
   onToggleShortlist?: (unitId: string) => void;
+  externalFilterRooms?: number;
+  externalFilterMaxPrice?: number;
+  hideFacadeTopBar?: boolean;
 }
 
 type Step = "facade" | "floor" | "unit";
@@ -106,7 +109,16 @@ const IndividualUnitBlueprint: React.FC<{ unit: Unit }> = ({ unit }) => {
   );
 };
 
-export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shortlistIds = [], onToggleShortlist }) => {
+export const PublicViewer: React.FC<Props> = ({
+  data,
+  onDataChange,
+  notify,
+  shortlistIds = [],
+  onToggleShortlist,
+  externalFilterRooms,
+  externalFilterMaxPrice,
+  hideFacadeTopBar = false,
+}) => {
   const { project } = data;
   const facadeArtboard = data.artboards.find((a) => a.kind === "masterplan") || data.artboards[0];
   const floorArtboards = data.artboards.filter((a) => a.kind === "floor").sort((a, b) => a.floor_number - b.floor_number);
@@ -121,8 +133,10 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
   const [showBookingModal, setShowBookingModal] = useState(false);
 
   // Smart filters overlay (F1) + Floor zoom (D1)
-  const [filterRooms, setFilterRooms] = useState<number>(0);
-  const [filterMaxPrice, setFilterMaxPrice] = useState<number>(0);
+  const [localFilterRooms, setFilterRooms] = useState<number>(0);
+  const [localFilterMaxPrice, setFilterMaxPrice] = useState<number>(0);
+  const filterRooms = externalFilterRooms !== undefined ? externalFilterRooms : localFilterRooms;
+  const filterMaxPrice = externalFilterMaxPrice !== undefined ? externalFilterMaxPrice : localFilterMaxPrice;
   const [floorZoom, setFloorZoom] = useState<number>(1);
 
   const [clientName, setClientName] = useState("");
@@ -188,33 +202,35 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
         <img src={facadeArtboard.image_url} alt={facadeArtboard.name} className="o2-facade-bg" draggable={false} />
         <div className="o2-facade-vignette" aria-hidden="true" />
 
-        <div className="o2-facade-top">
-          <div className="o2-project-badge">{project.name}</div>
-          <div className="o2-smart-bar" role="group" aria-label="Умный фильтр по фасаду">
-            {[0, 1, 2, 3].map((r) => (
-              <button
-                key={r}
-                type="button"
-                className={`o2-sb-pill ${filterRooms === r ? "active" : ""}`}
-                onClick={() => setFilterRooms(r)}
+        {!hideFacadeTopBar && (
+          <div className="o2-facade-top">
+            <div className="o2-project-badge">{project.name}</div>
+            <div className="o2-smart-bar" role="group" aria-label="Умный фильтр по фасаду">
+              {[0, 1, 2, 3].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`o2-sb-pill ${filterRooms === r ? "active" : ""}`}
+                  onClick={() => setFilterRooms(r)}
+                >
+                  {r === 0 ? "Все" : `${r}К`}
+                </button>
+              ))}
+              <select
+                className="o2-sb-select"
+                aria-label="Бюджет"
+                value={filterMaxPrice}
+                onChange={(e) => setFilterMaxPrice(Number(e.target.value))}
               >
-                {r === 0 ? "Все" : `${r}К`}
-              </button>
-            ))}
-            <select
-              className="o2-sb-select"
-              aria-label="Бюджет"
-              value={filterMaxPrice}
-              onChange={(e) => setFilterMaxPrice(Number(e.target.value))}
-            >
-              <option value={0}>Любой бюджет</option>
-              <option value={75000}>До $75 000</option>
-              <option value={105000}>До $105 000</option>
-              <option value={145000}>До $145 000</option>
-            </select>
-            <span className="o2-sb-count mono">Подходит: {totalMatchingAvailable}</span>
+                <option value={0}>Любой бюджет</option>
+                <option value={75000}>До $75 000</option>
+                <option value={105000}>До $105 000</option>
+                <option value={145000}>До $145 000</option>
+              </select>
+              <span className="o2-sb-count mono">Подходит: {totalMatchingAvailable}</span>
+            </div>
           </div>
-        </div>
+        )}
 
         <svg
           viewBox={`0 0 ${facadeArtboard.width} ${facadeArtboard.height}`}

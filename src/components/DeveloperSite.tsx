@@ -38,8 +38,9 @@ export const DeveloperSite: React.FC<Props> = ({
   // Unified selector view mode: Facade vs Table
   const [selectorView, setSelectorView] = useState<"facade" | "table">("facade");
 
-  // Catalog filter, building filter, sort & pagination
+  // Shared filter, building filter, budget, sort & pagination (works for both Facade and Table views)
   const [catRooms, setCatRooms] = useState<number>(0);
+  const [catMaxPrice, setCatMaxPrice] = useState<number>(0);
   const [catBuilding, setCatBuilding] = useState<string>("all");
   const [catSort, setCatSort] = useState<"price_asc" | "price_desc" | "area_desc" | "floor_asc">("price_asc");
   const [visibleCount, setVisibleCount] = useState<number>(10);
@@ -47,6 +48,7 @@ export const DeveloperSite: React.FC<Props> = ({
   const buildings = Array.from(new Set(units.map((u) => u.building).filter(Boolean)));
   const filteredCatalog = freeUnits
     .filter((u) => (catRooms === 0 ? true : u.rooms === catRooms))
+    .filter((u) => (catMaxPrice === 0 ? true : u.price <= catMaxPrice))
     .filter((u) => (catBuilding === "all" ? true : u.building === catBuilding))
     .sort((a, b) => {
       if (catSort === "price_asc") return a.price - b.price;
@@ -220,12 +222,68 @@ export const DeveloperSite: React.FC<Props> = ({
       {/* UNIFIED APARTMENT SELECTOR: FACADE VIEW OR TABLE VIEW */}
       <section id="selector" className="lux-sec alt">
         <div className="site-wrap">
-          <div className="lux-sec-head split">
-            <div>
-              <h2>{cms.selector_title}</h2>
-              <p className="lux-sec-desc" style={{ marginTop: 8 }}>
-                {cms.selector_desc}
-              </p>
+          <div className="lux-sec-head" style={{ marginBottom: 16 }}>
+            <h2>{cms.selector_title}</h2>
+            <p className="lux-sec-desc" style={{ marginTop: 6 }}>
+              {cms.selector_desc}
+            </p>
+          </div>
+
+          {/* UNIFIED COMPACT FILTER + VIEW BAR (ABOVE FACADE/TABLE — NEVER BLOCKS THE BUILDING PHOTO) */}
+          <div className="selector-unified-bar">
+            <div className="selector-bar-left">
+              <div className="selector-rooms-pill" role="group" aria-label="Количество комнат">
+                {[0, 1, 2, 3].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={catRooms === r ? "active" : ""}
+                    onClick={() => {
+                      setCatRooms(r);
+                      setVisibleCount(10);
+                    }}
+                  >
+                    {r === 0 ? "Все" : `${r}К`}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                className="selector-sort-pill"
+                aria-label="Бюджет"
+                value={catMaxPrice}
+                onChange={(e) => {
+                  setCatMaxPrice(Number(e.target.value));
+                  setVisibleCount(10);
+                }}
+              >
+                <option value={0}>Любой бюджет</option>
+                <option value={75000}>До $75 000</option>
+                <option value={105000}>До $105 000</option>
+                <option value={145000}>До $145 000</option>
+              </select>
+
+              {selectorView === "table" && buildings.length > 1 && (
+                <select
+                  className="selector-sort-pill"
+                  aria-label="Корпус"
+                  value={catBuilding}
+                  onChange={(e) => {
+                    setCatBuilding(e.target.value);
+                    setVisibleCount(10);
+                  }}
+                >
+                  <option value="all">Все блоки</option>
+                  {buildings.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              )}
+
+              <span className="selector-count-badge mono">
+                <i />
+                {filteredCatalog.length} кв.
+              </span>
             </div>
 
             <div className="selector-head-controls">
@@ -263,7 +321,7 @@ export const DeveloperSite: React.FC<Props> = ({
                   role="tab"
                   aria-selected={selectorView === "table"}
                   aria-label="Табличный вид"
-                  title={`Табличный вид (${freeUnits.length})`}
+                  title={`Табличный вид (${filteredCatalog.length})`}
                   className={selectorView === "table" ? "active" : ""}
                   onClick={() => setSelectorView("table")}
                 >
@@ -281,48 +339,14 @@ export const DeveloperSite: React.FC<Props> = ({
                 notify={notify}
                 shortlistIds={shortlistIds}
                 onToggleShortlist={toggleShortlist}
+                externalFilterRooms={catRooms}
+                externalFilterMaxPrice={catMaxPrice}
+                hideFacadeTopBar
               />
             </div>
           ) : (
             <div className="stage-enter">
-              <div className="lux-catalog-toolbar" style={{ marginBottom: 16 }}>
-              <div className="lux-cat-filters">
-                {[0, 1, 2, 3].map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={`lux-fbtn ${catRooms === r ? "active" : ""}`}
-                    onClick={() => {
-                      setCatRooms(r);
-                      setVisibleCount(10);
-                    }}
-                  >
-                    {r === 0 ? `Все (${freeUnits.length})` : `${r}К`}
-                  </button>
-                ))}
-              </div>
-
-              {buildings.length > 1 && (
-                <div className="lux-cat-selects">
-                  <select
-                    className="selector-sort-pill"
-                    aria-label="Корпус"
-                    value={catBuilding}
-                    onChange={(e) => {
-                      setCatBuilding(e.target.value);
-                      setVisibleCount(10);
-                    }}
-                  >
-                    <option value="all">Все блоки</option>
-                    {buildings.map((b) => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-
-          <div className="dev-table-wrap">
+              <div className="dev-table-wrap">
             <table className="dev-catalog-table">
               <thead>
                 <tr>
