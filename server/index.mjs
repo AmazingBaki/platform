@@ -1,8 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { db, initSchema, hashPassword, LIGHT_FLOORPLAN_SVG } from "./db.mjs";
-
-initSchema();
+import { pool, initSchema, hashPassword, LIGHT_FLOORPLAN_SVG } from "./db.mjs";
 
 const PORT = Number(process.env.PORT || 4180);
 
@@ -34,53 +32,71 @@ function readBody(req) {
   });
 }
 
-function getAuthUser(req) {
+function normalizeShape(row) {
+  return {
+    ...row,
+    points: Array.isArray(row.points) ? row.points : JSON.parse(row.points || "[]"),
+    visible: Boolean(row.visible),
+  };
+}
+
+async function getAuthUser(req) {
   const hdr = req.headers.authorization || "";
   const token = hdr.startsWith("Bearer ") ? hdr.slice(7).trim() : "";
   if (!token) return null;
-  const row = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.role, u.created_at
-       FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token = ?`
-    )
-    .get(token);
-  return row || null;
+  const { rows } = await pool.query(
+    `SELECT u.id, u.name, u.email, u.role, u.created_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token = $1`,
+    [token]
+  );
+  return rows[0] || null;
 }
 
-function getFullAdminState(user) {
-  const projects = db.prepare("SELECT * FROM projects ORDER BY created_at ASC").all();
-  const artboards = db.prepare("SELECT * FROM artboards ORDER BY sort_order ASC, name ASC").all();
-  const units = db.prepare("SELECT * FROM units ORDER BY floor ASC, code ASC").all();
-  const shapes = db
-    .prepare("SELECT * FROM shapes")
-    .all()
-    .map((s) => ({ ...s, points: JSON.parse(s.points_json), visible: Boolean(s.visible) }));
-  const deals = db.prepare("SELECT * FROM deals ORDER BY created_at DESC").all();
-  const users =
+async function getFullAdminState(user) {
+  const [projectsRes, artboardsRes, unitsRes, shapesRes, dealsRes, usersRes] = await Promise.all([
+    pool.query("SELECT * FROM projects ORDER BY created_at ASC"),
+    pool.query("SELECT * FROM artboards ORDER BY sort_order ASC, name ASC"),
+    pool.query("SELECT * FROM units ORDER BY floor ASC, code ASC"),
+    pool.query("SELECT * FROM shapes"),
+    pool.query("SELECT * FROM deals ORDER BY created_at DESC"),
     user.role === "admin"
-      ? db.prepare("SELECT id, name, email, role, created_at FROM users ORDER BY created_at ASC").all()
-      : [];
-  return { user, projects, artboards, units, shapes, deals, users };
+      ? pool.query("SELECT id, name, email, role, created_at FROM users ORDER BY created_at ASC")
+      : Promise.resolve({ rows: [] }),
+  ]);
+
+  return {
+    user,
+    projects: projectsRes.rows,
+    artboards: artboardsRes.rows,
+    units: unitsRes.rows,
+    shapes: shapesRes.rows.map(normalizeShape),
+    deals: dealsRes.rows,
+    users: usersRes.rows,
+  };
 }
 
-function getPublicProjectState(slug) {
-  const project = db.prepare("SELECT * FROM projects WHERE slug = ?").get(slug);
+async function getPublicProjectState(slug) {
+  const { rows: projRows } = await pool.query("SELECT * FROM projects WHERE slug = $1", [slug]);
+  const project = projRows[0];
   if (!project) return null;
-  const artboards = db
-    .prepare("SELECT * FROM artboards WHERE project_id = ? ORDER BY sort_order ASC, name ASC")
-    .all(project.id);
+
+  const [artboardsRes, unitsRes] = await Promise.all([
+    pool.query("SELECT * FROM artboards WHERE project_id = $1 ORDER BY sort_order ASC, name ASC", [project.id]),
+    pool.query(
+      "SELECT id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, notes FROM units WHERE project_id = $1 ORDER BY floor ASC, code ASC",
+      [project.id]
+    ),
+  ]);
+
+  const artboards = artboardsRes.rows;
   const artIds = artboards.map((a) => a.id);
-  const units = db
-    .prepare("SELECT id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, notes FROM units WHERE project_id = ? ORDER BY floor ASC, code ASC")
-    .all(project.id);
   const shapes = artIds.length
-    ? db
-        .prepare(`SELECT * FROM shapes WHERE artboard_id IN (${artIds.map(() => "?").join(",")})`)
-        .all(...artIds)
-        .map((s) => ({ ...s, points: JSON.parse(s.points_json), visible: Boolean(s.visible) }))
+    ? (await pool.query("SELECT * FROM shapes WHERE artboard_id = ANY($1::text[])", [artIds])).rows.map(normalizeShape)
     : [];
-  return { project, artboards, units, shapes };
+
+  return { project, artboards, units: unitsRes.rows, shapes };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -98,7 +114,13 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   try {
-    // ---- UNIVERSAL EMBED SCRIPT (embed on ANY website!) ----
+    // ---- HEALTH CHECK ----
+    if (req.method === "GET" && p === "/api/health") {
+      await pool.query("SELECT 1");
+      return sendJson(res, 200, { ok: true, database: "postgresql" });
+    }
+
+    // ---- UNIVERSAL EMBED SCRIPT ----
     if (req.method === "GET" && p === "/embed.js") {
       const origin = url.searchParams.get("app") || "http://localhost:5174";
       const script = `(function(){
@@ -130,41 +152,44 @@ const server = http.createServer(async (req, res) => {
     // ---- PUBLIC WIDGET ENDPOINTS (NO AUTH REQUIRED) ----
     if (req.method === "GET" && p.startsWith("/api/public/projects/")) {
       const slug = decodeURIComponent(p.replace("/api/public/projects/", "").split("/")[0]);
-      const data = getPublicProjectState(slug);
+      const data = await getPublicProjectState(slug);
       if (!data) return sendJson(res, 404, { error: "Проект не найден" });
       return sendJson(res, 200, data);
     }
 
     if (req.method === "POST" && p.startsWith("/api/public/projects/") && p.endsWith("/leads")) {
       const slug = decodeURIComponent(p.split("/")[4]);
-      const project = db.prepare("SELECT * FROM projects WHERE slug = ?").get(slug);
+      const { rows: projRows } = await pool.query("SELECT * FROM projects WHERE slug = $1", [slug]);
+      const project = projRows[0];
       if (!project) return sendJson(res, 404, { error: "Проект не найден" });
+
       const b = await readBody(req);
       const id = `d-${crypto.randomUUID().slice(0, 8)}`;
       const unitId = b.unit_id || null;
       const stage = b.reserve_unit ? "reserved" : "new";
 
-      db.prepare(
-        "INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(
-        id,
-        project.id,
-        b.client_name || "Покупатель с сайта",
-        b.phone || "",
-        b.email || "",
-        unitId,
-        stage,
-        Number(b.budget || 0),
-        "Алина",
-        b.source || "Виджет на сайте",
-        b.notes || "",
-        new Date().toISOString()
+      await pool.query(
+        `INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          id,
+          project.id,
+          b.client_name || "Покупатель с сайта",
+          b.phone || "",
+          b.email || "",
+          unitId,
+          stage,
+          Number(b.budget || 0),
+          "Алина",
+          b.source || "Виджет на сайте",
+          b.notes || "",
+        ]
       );
 
       if (unitId && b.reserve_unit) {
-        db.prepare("UPDATE units SET status = 'reserved' WHERE id = ? AND status = 'available'").run(unitId);
+        await pool.query("UPDATE units SET status = 'reserved' WHERE id = $1 AND status = 'available'", [unitId]);
       }
-      return sendJson(res, 201, { id, ...getPublicProjectState(slug) });
+      return sendJson(res, 201, { id, ...(await getPublicProjectState(slug)) });
     }
 
     // ---- AUTH ENDPOINTS ----
@@ -172,33 +197,30 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const email = String(b.email || "").trim().toLowerCase();
       const pw = String(b.password || "");
-      const user = db.prepare("SELECT * FROM users WHERE lower(email) = ?").get(email);
+      const { rows } = await pool.query("SELECT * FROM users WHERE LOWER(email) = $1", [email]);
+      const user = rows[0];
       if (!user || user.password_hash !== hashPassword(pw)) {
         return sendJson(res, 401, { error: "Неверный email или пароль" });
       }
       const token = crypto.randomBytes(24).toString("hex");
-      db.prepare("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)").run(
-        token,
-        user.id,
-        new Date().toISOString()
-      );
+      await pool.query("INSERT INTO sessions (token, user_id) VALUES ($1, $2)", [token, user.id]);
       const safeUser = { id: user.id, name: user.name, email: user.email, role: user.role };
-      return sendJson(res, 200, { token, ...getFullAdminState(safeUser) });
+      return sendJson(res, 200, { token, ...(await getFullAdminState(safeUser)) });
     }
 
     if (req.method === "POST" && p === "/api/auth/logout") {
       const hdr = req.headers.authorization || "";
       const token = hdr.startsWith("Bearer ") ? hdr.slice(7).trim() : "";
-      if (token) db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+      if (token) await pool.query("DELETE FROM sessions WHERE token = $1", [token]);
       return sendJson(res, 200, { ok: true });
     }
 
     // ---- PROTECTED ADMIN / MANAGER API ----
-    const user = getAuthUser(req);
+    const user = await getAuthUser(req);
     if (!user) return sendJson(res, 401, { error: "Требуется авторизация" });
 
     if (req.method === "GET" && p === "/api/state") {
-      return sendJson(res, 200, getFullAdminState(user));
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     // ---- ADMIN-ONLY: PROJECTS ----
@@ -206,46 +228,47 @@ const server = http.createServer(async (req, res) => {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может создавать проекты" });
       const b = await readBody(req);
       const id = `proj-${crypto.randomUUID().slice(0, 6)}`;
-      const slugBase = String(b.slug || b.name || "project")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || `jk-${id.slice(-4)}`;
-      const slug = db.prepare("SELECT id FROM projects WHERE slug = ?").get(slugBase)
-        ? `${slugBase}-${id.slice(-3)}`
-        : slugBase;
+      const slugBase =
+        String(b.slug || b.name || "project")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || `jk-${id.slice(-4)}`;
 
+      const { rows: existingSlug } = await pool.query("SELECT id FROM projects WHERE slug = $1", [slugBase]);
+      const slug = existingSlug.length ? `${slugBase}-${id.slice(-3)}` : slugBase;
       const floorsCount = Math.max(1, Math.min(25, Number(b.floors_count || 4)));
-      db.prepare(
-        "INSERT INTO projects (id, slug, name, address, delivery_date, floors_count, accent_color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(
-        id,
-        slug,
-        b.name || "Новый ЖК",
-        b.address || "ул. Центральная, 1",
-        b.delivery_date || "IV кв. 2027",
-        floorsCount,
-        b.accent_color || "#CFA255",
-        new Date().toISOString()
+
+      await pool.query(
+        `INSERT INTO projects (id, slug, name, address, delivery_date, floors_count, accent_color)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          id,
+          slug,
+          b.name || "Новый ЖК",
+          b.address || "ул. Центральная, 1",
+          b.delivery_date || "IV кв. 2027",
+          floorsCount,
+          b.accent_color || "#CFA255",
+        ]
       );
 
-      // Auto-create facade artboard + floor 2 starter artboard so it works immediately
       const facadeId = `art-${crypto.randomUUID().slice(0, 6)}`;
       const floor2Id = `art-${crypto.randomUUID().slice(0, 6)}`;
-      db.prepare(
-        "INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order) VALUES (?, ?, ?, 'masterplan', 0, ?, 1000, 562, 0)"
-      ).run(facadeId, id, `Фасад · ${b.name || "Новый ЖК"}`, b.facade_url || "/facade.jpg");
-      db.prepare(
-        "INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order) VALUES (?, ?, ?, 'floor', 2, ?, 1000, 640, 2)"
-      ).run(floor2Id, id, "Этаж 2", LIGHT_FLOORPLAN_SVG);
+      await pool.query(
+        `INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order)
+         VALUES ($1, $2, $3, 'masterplan', 0, $4, 1000, 562, 0),
+                ($5, $2, 'Этаж 2', 'floor', 2, $6, 1000, 562, 2)`,
+        [facadeId, id, `Фасад · ${b.name || "Новый ЖК"}`, b.facade_url || "/facade.jpg", floor2Id, LIGHT_FLOORPLAN_SVG]
+      );
 
-      return sendJson(res, 201, { id, slug, ...getFullAdminState(user) });
+      return sendJson(res, 201, { id, slug, ...(await getFullAdminState(user)) });
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/projects/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();
-      db.prepare("DELETE FROM projects WHERE id = ?").run(id);
-      return sendJson(res, 200, getFullAdminState(user));
+      await pool.query("DELETE FROM projects WHERE id = $1", [id]);
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     // ---- ADMIN-ONLY: USERS & ROLES ----
@@ -253,25 +276,26 @@ const server = http.createServer(async (req, res) => {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const b = await readBody(req);
       const id = `usr-${crypto.randomUUID().slice(0, 6)}`;
-      db.prepare(
-        "INSERT INTO users (id, name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-      ).run(
-        id,
-        b.name || "Сотрудник",
-        String(b.email || "").trim().toLowerCase(),
-        hashPassword(b.password || "123456"),
-        b.role === "admin" ? "admin" : "manager",
-        new Date().toISOString()
+      await pool.query(
+        `INSERT INTO users (id, name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          id,
+          b.name || "Сотрудник",
+          String(b.email || "").trim().toLowerCase(),
+          hashPassword(b.password || "123456"),
+          b.role === "admin" ? "admin" : "manager",
+        ]
       );
-      return sendJson(res, 201, getFullAdminState(user));
+      return sendJson(res, 201, await getFullAdminState(user));
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/users/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();
       if (id === user.id) return sendJson(res, 400, { error: "Нельзя удалить текущего пользователя" });
-      db.prepare("DELETE FROM users WHERE id = ?").run(id);
-      return sendJson(res, 200, getFullAdminState(user));
+      await pool.query("DELETE FROM users WHERE id = $1", [id]);
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     // ---- ADMIN-ONLY: ARTBOARDS & SHAPES ----
@@ -279,82 +303,91 @@ const server = http.createServer(async (req, res) => {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может редактировать планы" });
       const b = await readBody(req);
       const id = `art-${crypto.randomUUID().slice(0, 8)}`;
-      const maxOrder = db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM artboards WHERE project_id = ?").get(b.project_id).m;
-      db.prepare(
-        "INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(
-        id,
-        b.project_id,
-        b.name || "Новый план",
-        b.kind || "floor",
-        Number(b.floor_number || 0),
-        b.image_url || LIGHT_FLOORPLAN_SVG,
-        Number(b.width || 1000),
-        Number(b.height || 640),
-        maxOrder + 1
+      const { rows } = await pool.query(
+        "SELECT COALESCE(MAX(sort_order), 0)::int AS m FROM artboards WHERE project_id = $1",
+        [b.project_id]
       );
-      return sendJson(res, 201, { id, ...getFullAdminState(user) });
+      await pool.query(
+        `INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          id,
+          b.project_id,
+          b.name || "Новый план",
+          b.kind || "floor",
+          Number(b.floor_number || 0),
+          b.image_url || LIGHT_FLOORPLAN_SVG,
+          Number(b.width || 1000),
+          Number(b.height || 562),
+          rows[0].m + 1,
+        ]
+      );
+      return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/artboards/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();
-      db.prepare("DELETE FROM artboards WHERE id = ?").run(id);
-      return sendJson(res, 200, getFullAdminState(user));
+      await pool.query("DELETE FROM artboards WHERE id = $1", [id]);
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     if (req.method === "POST" && p === "/api/shapes") {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может редактировать полигоны" });
       const b = await readBody(req);
       const id = `s-${crypto.randomUUID().slice(0, 8)}`;
-      db.prepare(
-        "INSERT INTO shapes (id, artboard_id, type, label, points_json, unit_id, target_artboard_id, color, tooltip_title, tooltip_body, visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"
-      ).run(
-        id,
-        b.artboard_id,
-        b.type || "polygon",
-        b.label || "Новая область",
-        JSON.stringify(b.points || []),
-        b.unit_id || null,
-        b.target_artboard_id || null,
-        b.color || "#1E7E5A",
-        b.tooltip_title || b.label || "Новая область",
-        b.tooltip_body || ""
+      await pool.query(
+        `INSERT INTO shapes (id, artboard_id, type, label, points, unit_id, target_artboard_id, color, tooltip_title, tooltip_body, visible)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, TRUE)`,
+        [
+          id,
+          b.artboard_id,
+          b.type || "polygon",
+          b.label || "Новая область",
+          JSON.stringify(b.points || []),
+          b.unit_id || null,
+          b.target_artboard_id || null,
+          b.color || "#1E7E5A",
+          b.tooltip_title || b.label || "Новая область",
+          b.tooltip_body || "",
+        ]
       );
-      return sendJson(res, 201, { id, ...getFullAdminState(user) });
+      return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }
 
     if (req.method === "PATCH" && p.startsWith("/api/shapes/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();
       const b = await readBody(req);
-      const cur = db.prepare("SELECT * FROM shapes WHERE id = ?").get(id);
+      const { rows } = await pool.query("SELECT * FROM shapes WHERE id = $1", [id]);
+      const cur = rows[0];
       if (!cur) return sendJson(res, 404, { error: "Shape not found" });
 
-      db.prepare(
+      await pool.query(
         `UPDATE shapes SET
-          label = ?, points_json = ?, unit_id = ?, target_artboard_id = ?,
-          color = ?, tooltip_title = ?, tooltip_body = ?, visible = ?
-         WHERE id = ?`
-      ).run(
-        b.label ?? cur.label,
-        b.points ? JSON.stringify(b.points) : cur.points_json,
-        b.unit_id !== undefined ? b.unit_id || null : cur.unit_id,
-        b.target_artboard_id !== undefined ? b.target_artboard_id || null : cur.target_artboard_id,
-        b.color ?? cur.color,
-        b.tooltip_title ?? cur.tooltip_title,
-        b.tooltip_body ?? cur.tooltip_body,
-        b.visible !== undefined ? (b.visible ? 1 : 0) : cur.visible,
-        id
+          label = $1, points = $2::jsonb, unit_id = $3, target_artboard_id = $4,
+          color = $5, tooltip_title = $6, tooltip_body = $7, visible = $8
+         WHERE id = $9`,
+        [
+          b.label ?? cur.label,
+          JSON.stringify(b.points ?? cur.points),
+          b.unit_id !== undefined ? b.unit_id || null : cur.unit_id,
+          b.target_artboard_id !== undefined ? b.target_artboard_id || null : cur.target_artboard_id,
+          b.color ?? cur.color,
+          b.tooltip_title ?? cur.tooltip_title,
+          b.tooltip_body ?? cur.tooltip_body,
+          b.visible !== undefined ? Boolean(b.visible) : cur.visible,
+          id,
+        ]
       );
-      return sendJson(res, 200, getFullAdminState(user));
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/shapes/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();
-      db.prepare("DELETE FROM shapes WHERE id = ?").run(id);
-      return sendJson(res, 200, getFullAdminState(user));
+      await pool.query("DELETE FROM shapes WHERE id = $1", [id]);
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     // ---- UNITS (ADMIN & MANAGER) ----
@@ -364,48 +397,53 @@ const server = http.createServer(async (req, res) => {
       const id = `u-${crypto.randomUUID().slice(0, 6)}`;
       const area = Number(b.area || 60);
       const ppm = Number(b.price_per_m2 || 1350);
-      db.prepare(
-        "INSERT INTO units (id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(
-        id,
-        b.project_id,
-        b.code || `A-${Math.floor(100 + Math.random() * 899)}`,
-        b.building || "Подъезд 1",
-        Number(b.floor || 2),
-        Number(b.rooms || 2),
-        area,
-        ppm,
-        Math.round(area * ppm),
-        b.status || "available",
-        b.notes || ""
+      await pool.query(
+        `INSERT INTO units (id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          id,
+          b.project_id,
+          b.code || `A-${Math.floor(100 + Math.random() * 899)}`,
+          b.building || "Подъезд 1",
+          Number(b.floor || 2),
+          Number(b.rooms || 2),
+          area,
+          ppm,
+          Math.round(area * ppm),
+          b.status || "available",
+          b.notes || "",
+        ]
       );
-      return sendJson(res, 201, { id, ...getFullAdminState(user) });
+      return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }
 
     if (req.method === "PATCH" && p.startsWith("/api/units/")) {
       const id = p.split("/").pop();
       const b = await readBody(req);
-      const cur = db.prepare("SELECT * FROM units WHERE id = ?").get(id);
+      const { rows } = await pool.query("SELECT * FROM units WHERE id = $1", [id]);
+      const cur = rows[0];
       if (!cur) return sendJson(res, 404, { error: "Unit not found" });
 
       const area = b.area !== undefined ? Number(b.area) : cur.area;
       const ppm = b.price_per_m2 !== undefined ? Number(b.price_per_m2) : cur.price_per_m2;
       const price = b.price !== undefined ? Number(b.price) : Math.round(area * ppm);
 
-      db.prepare(
-        "UPDATE units SET code = ?, floor = ?, rooms = ?, area = ?, price_per_m2 = ?, price = ?, status = ?, notes = ? WHERE id = ?"
-      ).run(
-        b.code ?? cur.code,
-        b.floor !== undefined ? Number(b.floor) : cur.floor,
-        b.rooms !== undefined ? Number(b.rooms) : cur.rooms,
-        area,
-        ppm,
-        price,
-        b.status ?? cur.status,
-        b.notes ?? cur.notes,
-        id
+      await pool.query(
+        `UPDATE units SET code = $1, floor = $2, rooms = $3, area = $4, price_per_m2 = $5, price = $6, status = $7, notes = $8
+         WHERE id = $9`,
+        [
+          b.code ?? cur.code,
+          b.floor !== undefined ? Number(b.floor) : cur.floor,
+          b.rooms !== undefined ? Number(b.rooms) : cur.rooms,
+          area,
+          ppm,
+          price,
+          b.status ?? cur.status,
+          b.notes ?? cur.notes,
+          id,
+        ]
       );
-      return sendJson(res, 200, getFullAdminState(user));
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     // ---- DEALS (ADMIN & MANAGER) ----
@@ -415,68 +453,72 @@ const server = http.createServer(async (req, res) => {
       const stage = b.stage || "new";
       const unitId = b.unit_id || null;
 
-      db.prepare(
-        "INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).run(
-        id,
-        b.project_id,
-        b.client_name || "Новый клиент",
-        b.phone || "",
-        b.email || "",
-        unitId,
-        stage,
-        Number(b.budget || 0),
-        b.manager || user.name.split(" ")[0],
-        b.source || "CRM",
-        b.notes || "",
-        new Date().toISOString()
+      await pool.query(
+        `INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          id,
+          b.project_id,
+          b.client_name || "Новый клиент",
+          b.phone || "",
+          b.email || "",
+          unitId,
+          stage,
+          Number(b.budget || 0),
+          b.manager || user.name.split(" ")[0],
+          b.source || "CRM",
+          b.notes || "",
+        ]
       );
 
       if (unitId && stage === "reserved") {
-        db.prepare("UPDATE units SET status = 'reserved' WHERE id = ?").run(unitId);
+        await pool.query("UPDATE units SET status = 'reserved' WHERE id = $1", [unitId]);
       } else if (unitId && stage === "paid") {
-        db.prepare("UPDATE units SET status = 'sold' WHERE id = ?").run(unitId);
+        await pool.query("UPDATE units SET status = 'sold' WHERE id = $1", [unitId]);
       }
-      return sendJson(res, 201, { id, ...getFullAdminState(user) });
+      return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }
 
     if (req.method === "PATCH" && p.startsWith("/api/deals/")) {
       const id = p.split("/").pop();
       const b = await readBody(req);
-      const cur = db.prepare("SELECT * FROM deals WHERE id = ?").get(id);
+      const { rows } = await pool.query("SELECT * FROM deals WHERE id = $1", [id]);
+      const cur = rows[0];
       if (!cur) return sendJson(res, 404, { error: "Deal not found" });
 
       const nextStage = b.stage ?? cur.stage;
       const nextUnitId = b.unit_id !== undefined ? b.unit_id || null : cur.unit_id;
 
-      db.prepare(
-        "UPDATE deals SET client_name = ?, phone = ?, email = ?, unit_id = ?, stage = ?, budget = ?, manager = ?, notes = ? WHERE id = ?"
-      ).run(
-        b.client_name ?? cur.client_name,
-        b.phone ?? cur.phone,
-        b.email ?? cur.email,
-        nextUnitId,
-        nextStage,
-        b.budget !== undefined ? Number(b.budget) : cur.budget,
-        b.manager ?? cur.manager,
-        b.notes ?? cur.notes,
-        id
+      await pool.query(
+        `UPDATE deals SET client_name = $1, phone = $2, email = $3, unit_id = $4, stage = $5, budget = $6, manager = $7, notes = $8
+         WHERE id = $9`,
+        [
+          b.client_name ?? cur.client_name,
+          b.phone ?? cur.phone,
+          b.email ?? cur.email,
+          nextUnitId,
+          nextStage,
+          b.budget !== undefined ? Number(b.budget) : cur.budget,
+          b.manager ?? cur.manager,
+          b.notes ?? cur.notes,
+          id,
+        ]
       );
 
       if (nextUnitId) {
         if (nextStage === "reserved" || nextStage === "contract") {
-          db.prepare("UPDATE units SET status = 'reserved' WHERE id = ?").run(nextUnitId);
+          await pool.query("UPDATE units SET status = 'reserved' WHERE id = $1", [nextUnitId]);
         } else if (nextStage === "paid") {
-          db.prepare("UPDATE units SET status = 'sold' WHERE id = ?").run(nextUnitId);
+          await pool.query("UPDATE units SET status = 'sold' WHERE id = $1", [nextUnitId]);
         }
       }
-      return sendJson(res, 200, getFullAdminState(user));
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/deals/")) {
       const id = p.split("/").pop();
-      db.prepare("DELETE FROM deals WHERE id = ?").run(id);
-      return sendJson(res, 200, getFullAdminState(user));
+      await pool.query("DELETE FROM deals WHERE id = $1", [id]);
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     sendJson(res, 404, { error: "Endpoint not found" });
@@ -486,6 +528,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`PlanFlow SaaS API running at http://127.0.0.1:${PORT}`);
-});
+initSchema()
+  .then(() => {
+    server.listen(PORT, "127.0.0.1", () => {
+      console.log(`PlanFlow SaaS API (PostgreSQL) running at http://127.0.0.1:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("Failed to connect/initialize PostgreSQL:", err.message);
+    process.exit(1);
+  });
