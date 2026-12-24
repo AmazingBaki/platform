@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, Phone, ArrowRight, Trash2, X } from "lucide-react";
+import { Plus, Phone, ArrowRight, Trash2, X, Search } from "lucide-react";
 import { api } from "../api";
 import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Deal, type DealStage } from "../types";
 
@@ -13,7 +13,13 @@ interface Props {
 export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
   const projDeals = state.deals.filter((d) => d.project_id === projectId);
   const projUnits = state.units.filter((u) => u.project_id === projectId);
+
   const [dragId, setDragId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
+
+  // New deal modal
   const [showNew, setShowNew] = useState(false);
   const [clientName, setClientName] = useState("");
   const [phone, setPhone] = useState("");
@@ -23,6 +29,18 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
 
   const unitMap = new Map(projUnits.map((u) => [u.id, u]));
 
+  const filteredDeals = projDeals.filter((d) => {
+    if (sourceFilter !== "all" && d.source !== sourceFilter) return false;
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      const unitCode = d.unit_id ? unitMap.get(d.unit_id)?.code.toLowerCase() || "" : "";
+      if (!d.client_name.toLowerCase().includes(q) && !d.phone.toLowerCase().includes(q) && !unitCode.includes(q)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
   async function moveDeal(deal: Deal, stage: DealStage) {
     if (deal.stage === stage) return;
     const res = await api.updateDeal(deal.id, { stage });
@@ -31,9 +49,26 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
     notify(`Сделка «${deal.client_name}» → ${label}`);
   }
 
+  async function saveDrawer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeDeal) return;
+    const res = await api.updateDeal(activeDeal.id, {
+      client_name: activeDeal.client_name,
+      phone: activeDeal.phone,
+      budget: activeDeal.budget,
+      manager: activeDeal.manager,
+      stage: activeDeal.stage,
+      notes: activeDeal.notes,
+    });
+    onStateChange(res);
+    setActiveDeal(null);
+    notify("Карточка сделки обновлена");
+  }
+
   async function removeDeal(deal: Deal) {
     const res = await api.deleteDeal(deal.id);
     onStateChange(res);
+    if (activeDeal?.id === deal.id) setActiveDeal(null);
     notify("Сделка удалена");
   }
 
@@ -66,17 +101,36 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
         <div>
           <h2>Воронка продаж (CRM)</h2>
           <p className="muted">
-            Перетаскивайте сделки между этапами — перевод в «Бронь» или «Оплачено» автоматически обновляет статус квартиры на всех планах.
+            Кликните по сделке для редактирования или перетащите между этапами — статус квартиры обновится на всех планах.
           </p>
         </div>
-        <button type="button" className="btn-accent" onClick={() => setShowNew(true)}>
-          <Plus size={15} /> Новая сделка
-        </button>
+
+        <div className="crm-toolbar">
+          <div className="crm-search">
+            <Search size={14} />
+            <input
+              placeholder="Поиск клиента, телефона, кв..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <select className="crm-src-select" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+            <option value="all">Все источники</option>
+            <option value="Виджет на сайте">Виджет на сайте</option>
+            <option value="Встроенный виджет">Встроенный виджет</option>
+            <option value="Instagram">Instagram</option>
+            <option value="Telegram">Telegram</option>
+            <option value="Звонок">Звонок</option>
+          </select>
+          <button type="button" className="btn-accent" onClick={() => setShowNew(true)}>
+            <Plus size={15} /> Новая сделка
+          </button>
+        </div>
       </div>
 
       <div className="kanban-board">
         {DEAL_STAGES.map((stage, sIdx) => {
-          const items = projDeals.filter((d) => d.stage === stage.key);
+          const items = filteredDeals.filter((d) => d.stage === stage.key);
           const total = items.reduce((sum, d) => sum + Number(d.budget || 0), 0);
 
           return (
@@ -86,7 +140,7 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => {
                 if (!dragId) return;
-                const d = state.deals.find((x) => x.id === dragId);
+                const d = projDeals.find((x) => x.id === dragId);
                 if (d) moveDeal(d, stage.key);
                 setDragId(null);
               }}
@@ -110,10 +164,19 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
                       className="deal-card"
                       draggable
                       onDragStart={() => setDragId(d.id)}
+                      onClick={() => setActiveDeal({ ...d })}
                     >
                       <div className="deal-top">
                         <strong>{d.client_name}</strong>
-                        <button type="button" className="icon-ghost danger" onClick={() => removeDeal(d)} title="Удалить">
+                        <button
+                          type="button"
+                          className="icon-ghost danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeDeal(d);
+                          }}
+                          title="Удалить"
+                        >
                           <Trash2 size={13} />
                         </button>
                       </div>
@@ -142,7 +205,10 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
                         <button
                           type="button"
                           className="deal-advance-btn"
-                          onClick={() => moveDeal(d, nextStage.key)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveDeal(d, nextStage.key);
+                          }}
                         >
                           В «{nextStage.label}» <ArrowRight size={12} />
                         </button>
@@ -155,6 +221,71 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
           );
         })}
       </div>
+
+      {/* DEAL DETAIL SLIDE-OVER DRAWER */}
+      {activeDeal && (
+        <div className="drawer-bg" onClick={() => setActiveDeal(null)}>
+          <form className="drawer-panel" onClick={(e) => e.stopPropagation()} onSubmit={saveDrawer}>
+            <div className="modal-head">
+              <h3>Карточка сделки</h3>
+              <button type="button" className="icon-ghost" onClick={() => setActiveDeal(null)}>
+                <X size={17} />
+              </button>
+            </div>
+            <label className="field">
+              <span>Клиент</span>
+              <input
+                value={activeDeal.client_name}
+                onChange={(e) => setActiveDeal({ ...activeDeal, client_name: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>Телефон</span>
+              <input
+                value={activeDeal.phone}
+                onChange={(e) => setActiveDeal({ ...activeDeal, phone: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>Этап воронки</span>
+              <select
+                value={activeDeal.stage}
+                onChange={(e) => setActiveDeal({ ...activeDeal, stage: e.target.value as DealStage })}
+              >
+                {DEAL_STAGES.map((st) => (
+                  <option key={st.key} value={st.key}>{st.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Бюджет ($)</span>
+              <input
+                type="number"
+                value={activeDeal.budget}
+                onChange={(e) => setActiveDeal({ ...activeDeal, budget: Number(e.target.value) })}
+              />
+            </label>
+            <label className="field">
+              <span>Ответственный менеджер</span>
+              <input
+                value={activeDeal.manager}
+                onChange={(e) => setActiveDeal({ ...activeDeal, manager: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>Заметки по клиенту</span>
+              <textarea
+                rows={4}
+                value={activeDeal.notes}
+                onChange={(e) => setActiveDeal({ ...activeDeal, notes: e.target.value })}
+              />
+            </label>
+            <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
+              <button type="submit" className="btn-accent full">Сохранить изменения</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* NEW DEAL MODAL */}
       {showNew && (
@@ -190,7 +321,7 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
               <select value={source} onChange={(e) => setSource(e.target.value)}>
                 <option>Telegram</option>
                 <option>Instagram</option>
-                <option>Витрина ЖК</option>
+                <option>Виджет на сайте</option>
                 <option>Звонок</option>
               </select>
             </label>

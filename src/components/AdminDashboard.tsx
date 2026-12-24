@@ -20,6 +20,15 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
   const paidDeals = state.deals.filter((d) => d.stage === "paid").length;
   const conv = state.deals.length ? Math.round((paidDeals / state.deals.length) * 100) : 0;
 
+  const totalUnits = Math.max(1, state.units.length);
+  const soldPct = Math.round((soldUnits.length / totalUnits) * 100);
+  const resPct = Math.round((reservedUnits.length / totalUnits) * 100);
+  const occupiedPct = soldPct + resPct;
+  const ringCirc = 2 * Math.PI * 44;
+
+  // Floor breakdown for visual chart
+  const floors = Array.from(new Set(state.units.map((u) => u.floor))).sort((a, b) => a - b);
+
   const projMap = new Map(state.projects.map((p) => [p.id, p]));
   const unitMap = new Map(state.units.map((u) => [u.id, u]));
 
@@ -29,14 +38,14 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
         <div>
           <h1>Дашборд продаж</h1>
           <p className="muted">
-            Сводка по всем ЖК, встроенным виджетам и активным сделкам · Роль:{" "}
+            Сводка по объектам, встроенным виджетам и воронке · Роль:{" "}
             <strong>{state.user.role === "admin" ? "Администратор" : "Менеджер продаж"}</strong>
           </p>
         </div>
         <div className="dash-head-actions">
           {state.user.role === "admin" && (
             <button type="button" className="btn-accent" onClick={() => onNavigate("projects")}>
-              Управление ЖК и Embed
+              Проекты и Embed
             </button>
           )}
           <button type="button" className="mini-btn" onClick={() => onNavigate("crm")}>
@@ -48,12 +57,12 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
       {/* KPI STRIP */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-top"><span>Выручка (Продано)</span><CheckCircle2 size={16} color="#1E7E5A" /></div>
+          <div className="kpi-top"><span>Выручка (Продано)</span><CheckCircle2 size={16} color="#1B5E43" /></div>
           <strong className="mono">{formatMoney(revenue)}</strong>
-          <small>{soldUnits.length} квартир закрыто</small>
+          <small>{soldUnits.length} квартир закрыто ({soldPct}%)</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>В брони</span><Clock size={16} color="#C48824" /></div>
+          <div className="kpi-top"><span>В брони</span><Clock size={16} color="#B89352" /></div>
           <strong className="mono">{formatMoney(reservedSum)}</strong>
           <small>{reservedUnits.length} квартир в резерве</small>
         </div>
@@ -63,14 +72,90 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
           <small>{availUnits.length} квартир в продаже</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Конверсия сделок</span><TrendingUp size={16} color="#8B5CF6" /></div>
+          <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#7C3AED" /></div>
           <strong className="mono">{conv}%</strong>
           <small>{state.deals.length} лидов в базе</small>
         </div>
       </div>
 
+      {/* VISUAL ANALYTICS ROW: FLOOR CHART + OCCUPANCY RING */}
+      <div className="dash-charts-row">
+        <div className="panel dash-card">
+          <div className="panel-head">
+            <span className="panel-title">Продажи по этажам</span>
+            <div className="chart-legend">
+              <span><i style={{ background: "#1B5E43" }} /> Продано</span>
+              <span><i style={{ background: "#CFA255" }} /> Бронь</span>
+              <span><i style={{ background: "#E5E7EB" }} /> Свободно</span>
+            </div>
+          </div>
+
+          <div className="floor-bars-chart">
+            {floors.map((fl) => {
+              const flUnits = state.units.filter((u) => u.floor === fl);
+              const nSold = flUnits.filter((u) => u.status === "sold").length;
+              const nRes = flUnits.filter((u) => u.status === "reserved").length;
+              const nAvail = flUnits.filter((u) => u.status === "available").length;
+              const tot = Math.max(1, flUnits.length);
+              return (
+                <div key={fl} className="fbc-col">
+                  <div className="fbc-stack">
+                    <div className="fbc-seg" style={{ height: `${(nAvail / tot) * 100}%`, background: "#E5E7EB" }} title={`Свободно: ${nAvail}`} />
+                    <div className="fbc-seg" style={{ height: `${(nRes / tot) * 100}%`, background: "#CFA255" }} title={`Бронь: ${nRes}`} />
+                    <div className="fbc-seg" style={{ height: `${(nSold / tot) * 100}%`, background: "#1B5E43" }} title={`Продано: ${nSold}`} />
+                  </div>
+                  <span className="mono fbc-lbl">{fl} эт.</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="panel dash-card ring-card">
+          <div className="panel-head"><span className="panel-title">Реализация фонда</span></div>
+          <div className="ring-wrap">
+            <svg viewBox="0 0 110 110" width="134" height="134">
+              <circle cx="55" cy="55" r="44" fill="none" stroke="#ECEAE4" strokeWidth="11" />
+              <circle
+                cx="55"
+                cy="55"
+                r="44"
+                fill="none"
+                stroke="#CFA255"
+                strokeWidth="11"
+                strokeDasharray={ringCirc}
+                strokeDashoffset={ringCirc * (1 - occupiedPct / 100)}
+                transform="rotate(-90 55 55)"
+              />
+              <circle
+                cx="55"
+                cy="55"
+                r="44"
+                fill="none"
+                stroke="#1B5E43"
+                strokeWidth="11"
+                strokeDasharray={ringCirc}
+                strokeDashoffset={ringCirc * (1 - soldPct / 100)}
+                transform="rotate(-90 55 55)"
+              />
+              <text x="55" y="54" textAnchor="middle" fill="#181A1F" fontSize="20" fontWeight="700" fontFamily="monospace">
+                {occupiedPct}%
+              </text>
+              <text x="55" y="70" textAnchor="middle" fill="#6B7280" fontSize="9.5">
+                продано/бронь
+              </text>
+            </svg>
+
+            <div className="ring-stats">
+              <div><span>Продано</span><strong className="mono">{soldUnits.length} кв.</strong></div>
+              <div><span>В брони</span><strong className="mono">{reservedUnits.length} кв.</strong></div>
+              <div><span>Свободно</span><strong className="mono">{availUnits.length} кв.</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="dash-grid">
-        {/* LEFT: RECENT LEADS FROM EMBEDDED WIDGETS */}
         <div className="panel dash-card">
           <div className="panel-head">
             <span className="panel-title">Последние заявки из виджетов и CRM</span>
@@ -100,7 +185,6 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
           </div>
         </div>
 
-        {/* RIGHT: PROJECTS OVERVIEW */}
         <div className="panel dash-card">
           <div className="panel-head">
             <span className="panel-title">Активные ЖК ({state.projects.length})</span>
@@ -116,7 +200,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
                 <div key={p.id} className="proj-mini-item">
                   <div>
                     <strong>{p.name}</strong>
-                    <div className="muted small">{p.address} · Сдача {p.delivery_date}</div>
+                    <div className="muted small">{p.address} · {p.delivery_date}</div>
                     <div className="mono small" style={{ color: STATUS_META.available.color }}>
                       Свободно: {free} из {pUnits.length}
                     </div>
