@@ -112,7 +112,7 @@ async function getFullAdminState(user) {
 async function getPublicProjectState(slug) {
   await releaseExpiredReservations();
   const { rows: projRows } = await pool.query(
-    "SELECT id, slug, name, address, delivery_date, floors_count, accent_color, created_at FROM projects WHERE slug = $1",
+    "SELECT id, slug, name, address, delivery_date, floors_count, accent_color, site_content, created_at FROM projects WHERE slug = $1",
     [slug]
   );
   const project = projRows[0];
@@ -385,6 +385,29 @@ const server = http.createServer(async (req, res) => {
       );
 
       return sendJson(res, 201, { id, slug, ...(await getFullAdminState(user)) });
+    }
+
+    if (req.method === "PATCH" && p.startsWith("/api/projects/") && !p.endsWith("/telegram")) {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может редактировать контент ЖК" });
+      const id = p.split("/").pop();
+      const b = await readBody(req);
+      const { rows } = await pool.query("SELECT * FROM projects WHERE id = $1", [id]);
+      const cur = rows[0];
+      if (!cur) return sendJson(res, 404, { error: "Проект не найден" });
+
+      const nextName = b.name !== undefined ? String(b.name).trim() || cur.name : cur.name;
+      const nextAddress = b.address !== undefined ? String(b.address).trim() : cur.address;
+      const nextDelivery = b.delivery_date !== undefined ? String(b.delivery_date).trim() : cur.delivery_date;
+      const nextFloors = b.floors_count !== undefined ? Math.max(1, Math.min(35, Number(b.floors_count) || cur.floors_count)) : cur.floors_count;
+      const nextContent = b.site_content !== undefined && typeof b.site_content === "object" && b.site_content !== null
+        ? b.site_content
+        : cur.site_content || {};
+
+      await pool.query(
+        `UPDATE projects SET name = $1, address = $2, delivery_date = $3, floors_count = $4, site_content = $5::jsonb WHERE id = $6`,
+        [nextName, nextAddress, nextDelivery, nextFloors, JSON.stringify(nextContent), id]
+      );
+      return sendJson(res, 200, await getFullAdminState(user));
     }
 
     if (req.method === "PATCH" && p.startsWith("/api/projects/") && p.endsWith("/telegram")) {

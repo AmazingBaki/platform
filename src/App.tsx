@@ -10,6 +10,7 @@ import {
   ExternalLink,
   ArrowLeft,
   Search,
+  FileText,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
 import type { AppState, PublicProjectState, PublicProjectSummary } from "./types";
@@ -22,8 +23,9 @@ import { PublicViewer } from "./components/PublicViewer";
 import { CrmKanban } from "./components/CrmKanban";
 import { ChessboardAnalytics } from "./components/ChessboardAnalytics";
 import { TeamRoles } from "./components/TeamRoles";
+import { SiteContentEditor } from "./components/SiteContentEditor";
 
-type AdminPage = "dashboard" | "projects" | "editor" | "crm" | "chess" | "team";
+type AdminPage = "dashboard" | "projects" | "content" | "editor" | "crm" | "chess" | "team";
 
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
@@ -325,6 +327,7 @@ export const App: React.FC = () => {
       items: [
         { key: "dashboard", label: "Дашборд", icon: <LayoutDashboard size={15} /> },
         { key: "projects", label: "Проекты и Embed", icon: <Building2 size={15} />, adminOnly: true, badge: state.projects.length },
+        { key: "content", label: "Контент сайта", icon: <FileText size={15} />, adminOnly: true },
         { key: "editor", label: "Редактор планов", icon: <PenTool size={15} />, adminOnly: true },
       ],
     },
@@ -460,6 +463,14 @@ export const App: React.FC = () => {
             onSelectProject={setActiveProjectId}
             onStateChange={setState}
             onOpenEditor={() => setPage("editor")}
+            notify={notify}
+          />
+        )}
+        {page === "content" && isAdmin && (
+          <SiteContentEditor
+            state={state}
+            projectId={currentProjectId}
+            onStateChange={setState}
             notify={notify}
           />
         )}

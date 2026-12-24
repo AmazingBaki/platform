@@ -50,6 +50,8 @@ export const api = {
   // Projects (Admin)
   createProject: (data: Partial<Project> & { facade_url?: string }) =>
     req<AppState & { id: string; slug: string }>("/api/projects", { method: "POST", body: JSON.stringify(data) }),
+  updateProject: (id: string, data: Partial<Project>) =>
+    req<AppState>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteProject: (id: string) => req<AppState>(`/api/projects/${id}`, { method: "DELETE" }),
 
   // Users / Roles (Admin)

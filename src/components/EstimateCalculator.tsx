@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Calculator, Check, FileDown, Send } from "lucide-react";
-import type { Project, Unit } from "../types";
+import { getSiteContent, type Project, type Unit } from "../types";
 
 export interface EstimateSummary {
   unit: Unit;
@@ -21,8 +21,6 @@ interface Props {
   onAttachToLead?: (summary: EstimateSummary) => void;
 }
 
-const KGS_RATE = 87.5;
-
 function escapeHtml(val: unknown): string {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -32,21 +30,7 @@ function escapeHtml(val: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-const FINISH_TIERS = [
-  { id: "pso", label: "ПСО (без отделки)", rate: 0, desc: "Свободная планировка, стяжка, входная дверь" },
-  { id: "whitebox", label: "White Box", rate: 140, desc: "Предчистовая: стены под покраску, электрика, сантехника" },
-  { id: "turnkey", label: "Дизайн «Под ключ»", rate: 380, desc: "Паркет, керамогранит, двери, свет, готовые санузлы" },
-  { id: "premium", label: "Премиум + мебель", rate: 590, desc: "Авторский ремонт, кухня, техника Bosch и мягкая мебель" },
-] as const;
-
-const EXTRA_OPTIONS = [
-  { id: "parking", label: "Подземный паркинг (−1 этаж)", price: 12000 },
-  { id: "storage", label: "Кладовая 4.5 м²", price: 3200 },
-  { id: "smarthome", label: "Система «Умный дом»", price: 2400 },
-  { id: "legal", label: "Оформление ДДУ и Госрегистр", price: 450 },
-] as const;
-
-type FinishId = (typeof FINISH_TIERS)[number]["id"];
+type FinishId = "pso" | "whitebox" | "turnkey" | "premium";
 type PaymentMode = "installment" | "full" | "mortgage";
 
 export function EstimateCalculator({
@@ -57,6 +41,23 @@ export function EstimateCalculator({
   compact = false,
   onAttachToLead,
 }: Props) {
+  const cms = getSiteContent(project);
+  const KGS_RATE = cms.kgs_rate || 87.5;
+  const FINISH_TIERS = [
+    { id: "pso" as const, label: "ПСО (без отделки)", rate: 0, desc: "Свободная планировка, стяжка, входная дверь" },
+    { id: "whitebox" as const, label: "White Box", rate: cms.rate_whitebox, desc: "Предчистовая: стены под покраску, электрика, сантехника" },
+    { id: "turnkey" as const, label: "Дизайн «Под ключ»", rate: cms.rate_turnkey, desc: "Паркет, керамогранит, двери, свет, готовые санузлы" },
+    { id: "premium" as const, label: "Премиум + мебель", rate: cms.rate_premium, desc: "Авторский ремонт, кухня, техника Bosch и мягкая мебель" },
+  ];
+  const EXTRA_OPTIONS = [
+    { id: "parking", label: "Подземный паркинг (−1 этаж)", price: cms.price_parking },
+    { id: "storage", label: "Кладовая 4.5 м²", price: cms.price_storage },
+    { id: "smarthome", label: "Система «Умный дом»", price: cms.price_smarthome },
+    { id: "legal", label: "Оформление ДДУ и Госрегистр", price: cms.price_legal },
+  ];
+  const discountRate = (cms.full_pay_discount_pct || 5) / 100;
+  const mortgageRate = (cms.mortgage_rate_pct || 14) / 100;
+
   const [currency, setCurrency] = useState<"USD" | "KGS">("USD");
   const [finishId, setFinishId] = useState<FinishId>("turnkey");
   const [extras, setExtras] = useState<Record<string, boolean>>({
@@ -84,7 +85,7 @@ export function EstimateCalculator({
   const calc = useMemo(() => {
     const finish = FINISH_TIERS.find((t) => t.id === finishId) || FINISH_TIERS[0];
     const basePrice = selectedUnit.price;
-    const discount = paymentMode === "full" ? Math.round(basePrice * 0.05) : 0;
+    const discount = paymentMode === "full" ? Math.round(basePrice * discountRate) : 0;
     const finishCost = Math.round(selectedUnit.area * finish.rate);
     const chosenExtras = EXTRA_OPTIONS.filter((e) => extras[e.id]);
     const extrasCost = chosenExtras.reduce((sum, e) => sum + e.price, 0);
@@ -93,7 +94,7 @@ export function EstimateCalculator({
 
     let downPaymentUsd = totalUsd;
     let monthlyUsd = 0;
-    let paymentLabel = "100% оплата (скидка 5%)";
+    let paymentLabel = `100% оплата (скидка ${cms.full_pay_discount_pct}%)`;
 
     if (paymentMode === "installment") {
       downPaymentUsd = Math.round((totalUsd * downPct) / 100);
@@ -102,10 +103,10 @@ export function EstimateCalculator({
     } else if (paymentMode === "mortgage") {
       downPaymentUsd = Math.round((totalUsd * downPct) / 100);
       const loan = totalUsd - downPaymentUsd;
-      const r = 0.14 / 12;
+      const r = mortgageRate / 12;
       const n = mortgageYears * 12;
       monthlyUsd = Math.round((loan * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
-      paymentLabel = `Ипотека 14% · взнос ${downPct}% · ${mortgageYears} лет`;
+      paymentLabel = `Ипотека ${cms.mortgage_rate_pct}% · взнос ${downPct}% · ${mortgageYears} лет`;
     }
 
     const extrasNames = chosenExtras.map((e) => e.label).join(", ") || "Без доп. опций";

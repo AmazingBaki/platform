@@ -31,11 +31,13 @@ CREATE TABLE IF NOT EXISTS projects (
   accent_color TEXT NOT NULL DEFAULT '#CFA255',
   telegram_bot_token TEXT NOT NULL DEFAULT '',
   telegram_chat_id TEXT NOT NULL DEFAULT '',
+  site_content JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS telegram_bot_token TEXT NOT NULL DEFAULT '';
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS telegram_chat_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS site_content JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS artboards (
   id TEXT PRIMARY KEY,

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowDown, ArrowUpRight, Clock, Heart, MapPin, Phone, X } from "lucide-react";
 import { api } from "../api";
-import { formatMoney, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
+import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 import { CompareDrawer } from "./CompareDrawer";
@@ -29,6 +29,7 @@ export const DeveloperSite: React.FC<Props> = ({
   notify,
 }) => {
   const { project, units } = data;
+  const cms = getSiteContent(project);
   const freeUnits = units.filter((u) => u.status === "available");
   const minPrice = freeUnits.length ? Math.min(...freeUnits.map((u) => u.price)) : 65000;
   const minArea = units.length ? Math.min(...units.map((u) => u.area)) : 48;
@@ -177,9 +178,9 @@ export const DeveloperSite: React.FC<Props> = ({
         <div className="site-wrap dev-hero-grid">
           <div className="dev-hero-copy">
             <p className="dev-hero-kicker">{project.address} · Сдача {project.delivery_date}</p>
-            <h1>Клубный дом из натурального травертина</h1>
+            <h1>{cms.hero_title}</h1>
             <p className="dev-hero-lead">
-              Шесть этажей тишины, панорамное остекление и закрытый двор-парк. Планировки от {minArea} до {maxArea} м² с живыми статусами напрямую из отдела продаж.
+              {cms.hero_lead}
             </p>
             <div className="lux-hero-btns">
               <a href="#selector" className="lux-btn-gold">
@@ -199,7 +200,7 @@ export const DeveloperSite: React.FC<Props> = ({
               </div>
               <div className="dev-hf-item">
                 <span>Высота потолков</span>
-                <strong className="mono">3.10 м</strong>
+                <strong className="mono">{cms.ceiling_height}</strong>
               </div>
             </div>
           </div>
@@ -215,10 +216,10 @@ export const DeveloperSite: React.FC<Props> = ({
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
-              <h2>Выберите этаж, квартиру и планировку</h2>
+              <h2>{cms.selector_title}</h2>
             </div>
             <p className="lux-sec-desc">
-              Наведите на этаж на фасаде, изучите план этажа и оставьте заявку — статус обновится в отделе продаж мгновенно.
+              {cms.selector_desc}
             </p>
           </div>
 
@@ -239,7 +240,7 @@ export const DeveloperSite: React.FC<Props> = ({
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
-              <h2>Актуальные предложения</h2>
+              <h2>{cms.catalog_title}</h2>
             </div>
 
             <div className="lux-catalog-toolbar">
@@ -381,10 +382,10 @@ export const DeveloperSite: React.FC<Props> = ({
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
-              <h2>Рассчитайте полную смету покупки и ремонта</h2>
+              <h2>{cms.calc_title}</h2>
             </div>
             <p className="lux-sec-desc">
-              Выберите квартиру, пакет отделки, паркинг и схему оплаты — получите постатейную смету в USD или сомах с выгрузкой в PDF и отправкой в отдел продаж.
+              {cms.calc_desc}
             </p>
           </div>
 
@@ -447,23 +448,23 @@ export const DeveloperSite: React.FC<Props> = ({
               </div>
             </div>
             <div className="lux-ed-copy">
-              <h2>Дом, который красиво стареет</h2>
+              <h2>{cms.arch_title}</h2>
               <p className="lux-sec-desc" style={{ marginBottom: 28 }}>
-                Натуральный травертин, панорамный алюминиевый профиль и светлые пропорции комнат — каждая деталь рассчитана на десятилетия.
+                {cms.arch_desc}
               </p>
 
               <div className="lux-ed-specs">
                 <div>
-                  <strong className="lux-big-num mono">100%</strong>
-                  <span>Натуральный травертин и бронза</span>
+                  <strong className="lux-big-num mono">{cms.arch_stat1_val}</strong>
+                  <span>{cms.arch_stat1_lbl}</span>
                 </div>
                 <div>
-                  <strong className="lux-big-num mono">3.10 м</strong>
-                  <span>Высота потолков и панорамный свет</span>
+                  <strong className="lux-big-num mono">{cms.arch_stat2_val}</strong>
+                  <span>{cms.arch_stat2_lbl}</span>
                 </div>
                 <div>
-                  <strong className="lux-big-num mono">0</strong>
-                  <span>Машин во внутреннем дворе-парке</span>
+                  <strong className="lux-big-num mono">{cms.arch_stat3_val}</strong>
+                  <span>{cms.arch_stat3_lbl}</span>
                 </div>
               </div>
             </div>
@@ -494,11 +495,11 @@ export const DeveloperSite: React.FC<Props> = ({
               <span>{project.name}</span>
             </div>
             <p className="muted" style={{ maxWidth: 380, marginTop: 12 }}>
-              Офис продаж открыт ежедневно с 09:00 до 19:00. Покажем макет дома и рассчитаем персональные условия.
+              {cms.office_desc}
             </p>
             <div className="lux-contacts">
               <span><MapPin size={15} /> {project.address}, Бишкек</span>
-              <span className="mono"><Phone size={15} /> +996 555 000 120</span>
+              <span className="mono"><Phone size={15} /> {cms.office_phone}</span>
             </div>
           </div>
 
@@ -508,9 +509,9 @@ export const DeveloperSite: React.FC<Props> = ({
               Запишитесь на просмотр шоурума или получите персональный расчёт рассрочки и ипотеки.
             </p>
             <div className="dev-office-meta">
-              <span><Clock size={14} /> Ежедневно: 09:00 — 19:00</span>
+              <span><Clock size={14} /> {cms.office_hours}</span>
               <span><MapPin size={14} /> {project.address}, Бишкек</span>
-              <span className="mono"><Phone size={14} /> +996 555 000 120</span>
+              <span className="mono"><Phone size={14} /> {cms.office_phone}</span>
             </div>
             <a href="#selector" className="lux-btn-gold" style={{ marginTop: 16 }}>
               Выбрать квартиру
