@@ -5138,3 +5138,47 @@ select option {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* COMPACT ERGONOMICS: FACADE WIDGET (FITS ONE SCREEN) + COMPACT ESTIMATE DRAWER */
+.site-widget-shell .o2-facade-screen {
+  height: clamp(420px, 62vh, 560px) !important;
+}
+.site-widget-shell .o2-floor-screen,
+.site-widget-shell .o2-unit-screen {
+  min-height: 520px !important;
+}
+.est-drawer-panel {
+  width: min(520px, 100vw) !important;
+}
+.est-drawer-head {
+  padding: 14px 18px 12px !important;
+}
+.est-drawer-head h2 {
+  font-size: 17px !important;
+}
+.est-drawer-body {
+  padding: 14px 18px 20px !important;
+}
+.est-drawer-body .est-left {
+  gap: 14px;
+}
+.est-drawer-body .est-tier-card {
+  padding: 9px 11px;
+}
+.est-drawer-body .est-tier-card p {
+  display: none;
+}
+.est-drawer-body .est-extra-btn {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.est-drawer-body .est-receipt {
+  padding: 16px;
+}
+.est-drawer-body .est-total-box {
+  padding: 12px 0;
+}
+.est-drawer-body .est-total-box strong {
+  font-size: 22px;
+}
