@@ -4859,3 +4859,80 @@ select option {
   color: #f5f5f7;
   font-weight: 600;
 }
+
+
+/* PROJECT DRILL-DOWN WORKSPACE (PROFITBASE / WORDPRESS STYLE) */
+.wp-ab-crumb-link {
+  border: 0;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+}
+.wp-ab-crumb-link:hover {
+  color: #f5f5f7;
+  text-decoration: underline;
+}
+.wp-proj-name-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #f5f5f7;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.wp-proj-name-btn:hover {
+  text-decoration: underline;
+}
+.proj-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.proj-workspace-head {
+  padding: 18px 24px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.025);
+}
+.pwh-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pwh-top h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #f5f5f7;
+}
+.proj-workspace-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.proj-workspace-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.proj-workspace-tabs button:hover {
+  color: #f5f5f7;
+}
+.proj-workspace-tabs button.active {
+  color: #f5f5f7;
+  font-weight: 600;
+  border-bottom-color: #f5f5f7;
+}

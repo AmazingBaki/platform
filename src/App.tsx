@@ -25,7 +25,8 @@ import { ChessboardAnalytics } from "./components/ChessboardAnalytics";
 import { TeamRoles } from "./components/TeamRoles";
 import { SiteContentEditor } from "./components/SiteContentEditor";
 
-type AdminPage = "dashboard" | "projects" | "content" | "editor" | "crm" | "chess" | "team";
+type AdminPage = "dashboard" | "projects" | "crm" | "team";
+type ProjectTab = "chess" | "editor" | "crm" | "content" | "overview";
 
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
@@ -42,7 +43,9 @@ export const App: React.FC = () => {
 
   const [state, setState] = useState<AppState | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [page, setPage] = useState<AdminPage>("dashboard");
+  const [page, setPage] = useState<AdminPage>("projects");
+  const [openedProjectId, setOpenedProjectId] = useState<string | null>(null);
+  const [projectTab, setProjectTab] = useState<ProjectTab>("chess");
   const [activeProjectId, setActiveProjectId] = useState<string>("");
   const [toast, setToast] = useState<string | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -149,8 +152,7 @@ export const App: React.FC = () => {
                     type="button"
                     className="cmdk-row"
                     onClick={() => {
-                      setActiveProjectId(u.project_id);
-                      setPage("chess");
+                      openProjectWorkspace(u.project_id, "chess");
                       setCmdOpen(false);
                     }}
                   >
@@ -234,8 +236,7 @@ export const App: React.FC = () => {
                     type="button"
                     className="cmdk-row"
                     onClick={() => {
-                      setActiveProjectId(u.project_id);
-                      setPage("chess");
+                      openProjectWorkspace(u.project_id, "chess");
                       setCmdOpen(false);
                     }}
                   >
@@ -321,21 +322,20 @@ export const App: React.FC = () => {
     badge?: number;
   };
 
+  function openProjectWorkspace(projId: string, initialTab: ProjectTab = "chess") {
+    setActiveProjectId(projId);
+    setOpenedProjectId(projId);
+    setProjectTab(initialTab);
+    setPage("projects");
+  }
+
   const navGroups: { title: string; items: NavItem[] }[] = [
     {
-      title: "Объекты и сайт",
+      title: "Компания",
       items: [
-        { key: "dashboard", label: "Главная", icon: <LayoutDashboard size={15} /> },
-        { key: "projects", label: "Объекты (ЖК)", icon: <Building2 size={15} />, adminOnly: true, badge: state.projects.length },
-        { key: "content", label: "Тексты и цены", icon: <FileText size={15} />, adminOnly: true },
-        { key: "editor", label: "Фасад и этажи", icon: <PenTool size={15} />, adminOnly: true },
-      ],
-    },
-    {
-      title: "Продажи",
-      items: [
-        { key: "crm", label: "Заявки и сделки", icon: <KanbanSquare size={15} />, badge: state.deals.length },
-        { key: "chess", label: "Квартиры (Шахматка)", icon: <Grid3X3 size={15} />, badge: projectUnitsCount },
+        { key: "projects", label: "Объекты (ЖК)", icon: <Building2 size={15} />, badge: state.projects.length },
+        { key: "dashboard", label: "Сводка продаж", icon: <LayoutDashboard size={15} /> },
+        { key: "crm", label: "Все заявки", icon: <KanbanSquare size={15} />, badge: state.deals.length },
       ],
     },
     {
@@ -347,7 +347,15 @@ export const App: React.FC = () => {
   ];
 
   const allNavItems = navGroups.flatMap((g) => g.items);
-  const currentPageLabel = allNavItems.find((i) => i.key === page)?.label || "Дашборд";
+  const openedProject = openedProjectId ? state.projects.find((p) => p.id === openedProjectId) || null : null;
+  const projectTabLabels: Record<ProjectTab, string> = {
+    chess: "Квартиры",
+    editor: "Фасад и этажи",
+    crm: "Заявки",
+    content: "Тексты и цены",
+    overview: "Обзор",
+  };
+  const currentPageLabel = allNavItems.find((i) => i.key === page)?.label || "Объекты (ЖК)";
 
   async function handleLogout() {
     try {
@@ -369,28 +377,25 @@ export const App: React.FC = () => {
             <ArrowLeft size={13} /> Сайт ЖК
           </button>
 
-          <label className="wp-ab-proj-wrap">
-            <span className="wp-ab-proj-lbl">Объект:</span>
-            <select
-              className="wp-ab-select"
-              aria-label="Выбрать жилой комплекс"
-              value={currentProjectId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setActiveProjectId(nextId);
-                const found = state.projects.find((pr) => pr.id === nextId);
-                if (found) notify(`Выбран объект: ${found.name}`);
-              }}
-            >
-              {state.projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </label>
-
           <span className="wp-ab-crumb" aria-label="Текущий раздел">
             <i>/</i>
-            <strong>{currentPageLabel}</strong>
+            {page === "projects" && openedProject ? (
+              <>
+                <button
+                  type="button"
+                  className="wp-ab-crumb-link"
+                  onClick={() => setOpenedProjectId(null)}
+                >
+                  Объекты (ЖК)
+                </button>
+                <i>/</i>
+                <strong>{openedProject.name}</strong>
+                <i>/</i>
+                <span>{projectTabLabels[projectTab]}</span>
+              </>
+            ) : (
+              <strong>{currentPageLabel}</strong>
+            )}
           </span>
 
           <button
@@ -429,7 +434,10 @@ export const App: React.FC = () => {
                     key={item.key}
                     type="button"
                     className={`saas-nav-btn ${page === item.key ? "active" : ""}`}
-                    onClick={() => setPage(item.key)}
+                    onClick={() => {
+                      setPage(item.key);
+                      if (item.key === "projects") setOpenedProjectId(null);
+                    }}
                   >
                     {item.icon}
                     <span className="wp-nav-text">{item.label}</span>
@@ -449,47 +457,151 @@ export const App: React.FC = () => {
           <AdminDashboard
             state={state}
             activeProjectId={currentProjectId}
-            onSelectProject={setActiveProjectId}
-            onNavigate={(p) => setPage(p as AdminPage)}
+            onSelectProject={(id) => openProjectWorkspace(id, "chess")}
+            onNavigate={(p) => {
+              if (p === "projects") {
+                setOpenedProjectId(null);
+                setPage("projects");
+              } else if (p === "chess" || p === "editor" || p === "content") {
+                openProjectWorkspace(currentProjectId, p as ProjectTab);
+              } else {
+                setPage(p as AdminPage);
+              }
+            }}
           />
         )}
-        {page === "projects" && isAdmin && (
+
+        {page === "projects" && !openedProject && (
           <ProjectsEmbed
             state={state}
             activeProjectId={currentProjectId}
-            onSelectProject={setActiveProjectId}
+            onSelectProject={(id) => openProjectWorkspace(id, "chess")}
             onStateChange={setState}
-            onOpenEditor={() => setPage("editor")}
+            onOpenEditor={(id?: string) => openProjectWorkspace(id || currentProjectId, "editor")}
             notify={notify}
           />
         )}
-        {page === "content" && isAdmin && (
-          <SiteContentEditor
-            state={state}
-            projectId={currentProjectId}
-            onStateChange={setState}
-            notify={notify}
-          />
+
+        {page === "projects" && openedProject && (
+          <div className="proj-workspace">
+            <div className="proj-workspace-head">
+              <div className="pwh-top">
+                <button type="button" className="mini-btn" onClick={() => setOpenedProjectId(null)}>
+                  <ArrowLeft size={13} /> Все объекты
+                </button>
+                <div>
+                  <h2>{openedProject.name}</h2>
+                  <span className="muted small">
+                    {openedProject.address} · Сдача: {openedProject.delivery_date}
+                  </span>
+                </div>
+                <a
+                  href={`/?project=${openedProject.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mini-btn"
+                  style={{ marginLeft: "auto" }}
+                >
+                  <ExternalLink size={13} /> Открыть сайт ЖК
+                </a>
+              </div>
+
+              <div className="proj-workspace-tabs" role="tablist">
+                <button
+                  type="button"
+                  className={projectTab === "chess" ? "active" : ""}
+                  onClick={() => setProjectTab("chess")}
+                >
+                  <Grid3X3 size={14} /> Квартиры ({state.units.filter((u) => u.project_id === openedProject.id).length})
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className={projectTab === "editor" ? "active" : ""}
+                    onClick={() => setProjectTab("editor")}
+                  >
+                    <PenTool size={14} /> Фасад и этажи
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={projectTab === "crm" ? "active" : ""}
+                  onClick={() => setProjectTab("crm")}
+                >
+                  <KanbanSquare size={14} /> Заявки ({state.deals.filter((d) => d.project_id === openedProject.id).length})
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className={projectTab === "content" ? "active" : ""}
+                    onClick={() => setProjectTab("content")}
+                  >
+                    <FileText size={14} /> Тексты и цены
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={projectTab === "overview" ? "active" : ""}
+                  onClick={() => setProjectTab("overview")}
+                >
+                  <LayoutDashboard size={14} /> Статистика
+                </button>
+              </div>
+            </div>
+
+            {projectTab === "chess" && (
+              <ChessboardAnalytics
+                state={state}
+                projectId={openedProject.id}
+                onStateChange={setState}
+                notify={notify}
+              />
+            )}
+            {projectTab === "editor" && isAdmin && (
+              <MapEditor
+                state={state}
+                projectId={openedProject.id}
+                onStateChange={setState}
+                onOpenProjects={() => setOpenedProjectId(null)}
+                notify={notify}
+              />
+            )}
+            {projectTab === "crm" && (
+              <CrmKanban
+                state={state}
+                projectId={openedProject.id}
+                onStateChange={setState}
+                notify={notify}
+              />
+            )}
+            {projectTab === "content" && isAdmin && (
+              <SiteContentEditor
+                state={state}
+                projectId={openedProject.id}
+                onStateChange={setState}
+                notify={notify}
+              />
+            )}
+            {projectTab === "overview" && (
+              <AdminDashboard
+                state={state}
+                activeProjectId={openedProject.id}
+                onSelectProject={(id) => openProjectWorkspace(id, "chess")}
+                onNavigate={(p) => {
+                  if (p === "chess" || p === "editor" || p === "content" || p === "crm") {
+                    setProjectTab(p as ProjectTab);
+                  } else {
+                    setOpenedProjectId(null);
+                    setPage("projects");
+                  }
+                }}
+              />
+            )}
+          </div>
         )}
-        {page === "editor" && isAdmin && (
-          <MapEditor
-            state={state}
-            projectId={currentProjectId}
-            onStateChange={setState}
-            onOpenProjects={() => setPage("projects")}
-            notify={notify}
-          />
-        )}
+
         {page === "crm" && (
           <CrmKanban
-            state={state}
-            projectId={currentProjectId}
-            onStateChange={setState}
-            notify={notify}
-          />
-        )}
-        {page === "chess" && (
-          <ChessboardAnalytics
             state={state}
             projectId={currentProjectId}
             onStateChange={setState}
@@ -523,8 +635,7 @@ export const App: React.FC = () => {
                     type="button"
                     className="cmdk-row"
                     onClick={() => {
-                      setActiveProjectId(u.project_id);
-                      setPage("chess");
+                      openProjectWorkspace(u.project_id, "chess");
                       setCmdOpen(false);
                     }}
                   >

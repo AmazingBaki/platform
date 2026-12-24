@@ -8,7 +8,7 @@ interface Props {
   activeProjectId: string;
   onSelectProject: (id: string) => void;
   onStateChange: (next: AppState) => void;
-  onOpenEditor: () => void;
+  onOpenEditor: (id?: string) => void;
   notify: (msg: string) => void;
 }
 
@@ -192,28 +192,24 @@ export const ProjectsEmbed: React.FC<Props> = ({
               return (
                 <tr key={proj.id}>
                   <td className="wp-user-col">
-                    <strong>{proj.name}</strong>
+                    <button
+                      type="button"
+                      className="wp-proj-name-btn"
+                      onClick={() => onSelectProject(proj.id)}
+                    >
+                      {proj.name}
+                    </button>
                     <div className="wp-row-actions">
-                      {!isSelected && (
-                        <>
-                          <button type="button" onClick={() => onSelectProject(proj.id)}>
-                            Выбрать
-                          </button>
-                          <span className="wp-sep">|</span>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectProject(proj.id);
-                          onOpenEditor();
-                        }}
-                      >
+                      <button type="button" onClick={() => onSelectProject(proj.id)}>
+                        Открыть ЖК
+                      </button>
+                      <span className="wp-sep">|</span>
+                      <button type="button" onClick={() => onOpenEditor(proj.id)}>
                         Фасад и этажи
                       </button>
                       <span className="wp-sep">|</span>
                       <a href={`/?project=${proj.slug}`} target="_blank" rel="noopener noreferrer" className="wp-link">
-                        Открыть сайт
+                        Сайт
                       </a>
                       <span className="wp-sep">|</span>
                       <button type="button" onClick={() => setEmbedModalProj(proj)}>
@@ -236,13 +232,9 @@ export const ProjectsEmbed: React.FC<Props> = ({
                     {freeCount} / {projUnits.length}
                   </td>
                   <td>
-                    {isSelected ? (
-                      <span style={{ color: "#22C55E", fontWeight: 600 }}>● Выбран</span>
-                    ) : (
-                      <button type="button" className="mini-btn" onClick={() => onSelectProject(proj.id)}>
-                        Выбрать
-                      </button>
-                    )}
+                    <button type="button" className="btn-accent sm" onClick={() => onSelectProject(proj.id)}>
+                      Открыть →
+                    </button>
                   </td>
                 </tr>
               );
