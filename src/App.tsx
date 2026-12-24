@@ -375,7 +375,12 @@ export const App: React.FC = () => {
               className="wp-ab-select"
               aria-label="Выбрать жилой комплекс"
               value={currentProjectId}
-              onChange={(e) => setActiveProjectId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setActiveProjectId(nextId);
+                const found = state.projects.find((pr) => pr.id === nextId);
+                if (found) notify(`Выбран объект: ${found.name}`);
+              }}
             >
               {state.projects.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>

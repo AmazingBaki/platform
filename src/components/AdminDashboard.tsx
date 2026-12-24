@@ -9,29 +9,33 @@ interface Props {
   onNavigate: (tab: string) => void;
 }
 
-export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavigate }) => {
+export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSelectProject, onNavigate }) => {
   const [showGuide, setShowGuide] = useState(true);
-  const soldUnits = state.units.filter((u) => u.status === "sold");
-  const reservedUnits = state.units.filter((u) => u.status === "reserved");
-  const availUnits = state.units.filter((u) => u.status === "available");
+  const activeProj = state.projects.find((p) => p.id === activeProjectId) || state.projects[0];
+  const scopedUnits = activeProj ? state.units.filter((u) => u.project_id === activeProj.id) : state.units;
+  const scopedDeals = activeProj ? state.deals.filter((d) => d.project_id === activeProj.id) : state.deals;
+
+  const soldUnits = scopedUnits.filter((u) => u.status === "sold");
+  const reservedUnits = scopedUnits.filter((u) => u.status === "reserved");
+  const availUnits = scopedUnits.filter((u) => u.status === "available");
 
   const revenue = soldUnits.reduce((s, u) => s + u.price, 0);
   const reservedSum = reservedUnits.reduce((s, u) => s + u.price, 0);
   const availSum = availUnits.reduce((s, u) => s + u.price, 0);
-  const paidDeals = state.deals.filter((d) => d.stage === "paid").length;
-  const conv = state.deals.length ? Math.round((paidDeals / state.deals.length) * 100) : 0;
+  const paidDeals = scopedDeals.filter((d) => d.stage === "paid").length;
+  const conv = scopedDeals.length ? Math.round((paidDeals / scopedDeals.length) * 100) : 0;
 
-  const totalUnits = Math.max(1, state.units.length);
+  const totalUnits = Math.max(1, scopedUnits.length);
   const soldPct = Math.round((soldUnits.length / totalUnits) * 100);
   const resPct = Math.round((reservedUnits.length / totalUnits) * 100);
   const occupiedPct = soldPct + resPct;
   const ringCirc = 2 * Math.PI * 44;
 
   // Floor breakdown for visual chart
-  const floors = Array.from(new Set(state.units.map((u) => u.floor))).sort((a, b) => a - b);
+  const floors = Array.from(new Set(scopedUnits.map((u) => u.floor))).sort((a, b) => a - b);
 
   // Conversion funnel & expiring bookings (D5 + F3)
-  const totalDealsCount = Math.max(1, state.deals.length);
+  const totalDealsCount = Math.max(1, scopedDeals.length);
   const expiringBookings = reservedUnits
     .filter((u) => Boolean(u.reserved_until))
     .map((u) => ({
@@ -41,13 +45,13 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
     .sort((a, b) => a.hoursLeft - b.hoursLeft);
 
   const projMap = new Map(state.projects.map((p) => [p.id, p]));
-  const unitMap = new Map(state.units.map((u) => [u.id, u]));
+  const unitMap = new Map(scopedUnits.map((u) => [u.id, u]));
 
   return (
     <div className="dash-shell">
       <div className="dash-head">
         <div>
-          <h1>Главная панель продаж</h1>
+          <h1>{activeProj ? `Главная — ${activeProj.name}` : "Главная панель продаж"}</h1>
           <p className="muted">
             Общая сводка по объектам, квартирам и заявкам · Вы вошли как{" "}
             <strong>
@@ -110,7 +114,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
         <div className="kpi-card">
           <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#9CA3AF" /></div>
           <strong className="mono">{conv}%</strong>
-          <small>{state.deals.length} лидов в базе</small>
+          <small>{scopedDeals.length} лидов по объекту</small>
         </div>
       </div>
 
@@ -128,7 +132,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
 
           <div className="floor-bars-chart">
             {floors.map((fl) => {
-              const flUnits = state.units.filter((u) => u.floor === fl);
+              const flUnits = scopedUnits.filter((u) => u.floor === fl);
               const nSold = flUnits.filter((u) => u.status === "sold").length;
               const nRes = flUnits.filter((u) => u.status === "reserved").length;
               const nAvail = flUnits.filter((u) => u.status === "available").length;
@@ -200,7 +204,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
           </div>
           <div className="funnel-bars">
             {DEAL_STAGES.map((st) => {
-              const cnt = state.deals.filter((d) => d.stage === st.key).length;
+              const cnt = scopedDeals.filter((d) => d.stage === st.key).length;
               const pct = Math.round((cnt / totalDealsCount) * 100);
               return (
                 <div key={st.key} className="funnel-row">
@@ -249,7 +253,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
             <button type="button" className="mini-btn" onClick={() => onNavigate("crm")}>Все заявки</button>
           </div>
           <div className="dash-table">
-            {state.deals.slice(0, 6).map((d) => {
+            {scopedDeals.slice(0, 6).map((d) => {
               const proj = projMap.get(d.project_id);
               const unit = d.unit_id ? unitMap.get(d.unit_id) : null;
               const stageMeta = DEAL_STAGES.find((s) => s.key === d.stage);
