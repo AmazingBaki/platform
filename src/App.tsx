@@ -8,9 +8,11 @@ import {
   Users,
   LogOut,
   ExternalLink,
+  ArrowLeft,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
 import type { AppState, PublicProjectState } from "./types";
+import { DeveloperSite } from "./components/DeveloperSite";
 import { LoginScreen } from "./components/LoginScreen";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { ProjectsEmbed } from "./components/ProjectsEmbed";
@@ -25,12 +27,12 @@ type AdminPage = "dashboard" | "projects" | "editor" | "crm" | "chess" | "team";
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const embedSlug = params.get("embed");
+  const startInAdmin = params.get("admin") === "1";
 
-  // Public standalone embed state
+  const [viewMode, setViewMode] = useState<"site" | "admin">(startInAdmin ? "admin" : "site");
   const [publicData, setPublicData] = useState<PublicProjectState | null>(null);
   const [publicErr, setPublicErr] = useState<string | null>(null);
 
-  // Authenticated Admin / Manager state
   const [state, setState] = useState<AppState | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [page, setPage] = useState<AdminPage>("dashboard");
@@ -42,15 +44,18 @@ export const App: React.FC = () => {
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2500);
   }
 
+  // Load public site / embed project
   useEffect(() => {
-    if (embedSlug) {
-      api
-        .getPublicProject(embedSlug)
-        .then(setPublicData)
-        .catch((e) => setPublicErr(e.message || "Объект не найден"));
-      return;
-    }
+    const slug = embedSlug || "alatoo";
+    api
+      .getPublicProject(slug)
+      .then(setPublicData)
+      .catch((e) => setPublicErr(e.message || "Объект не найден"));
+  }, [embedSlug, viewMode]);
 
+  // Check CRM session when entering admin
+  useEffect(() => {
+    if (embedSlug) return;
     if (!getStoredToken()) {
       setAuthChecked(true);
       return;
@@ -65,7 +70,7 @@ export const App: React.FC = () => {
       .finally(() => setAuthChecked(true));
   }, [embedSlug]);
 
-  // 1. STANDALONE PUBLIC EMBED WIDGET (/?embed=alatoo — ZERO ADMIN ACCESS!)
+  // 1. PURE STANDALONE EMBED WIDGET (/?embed=<slug> — for ANY external website!)
   if (embedSlug) {
     if (publicErr) return <div className="loading-box">Виджет недоступен: {publicErr}</div>;
     if (!publicData) return <div className="loading-box">Загрузка интерактивного плана...</div>;
@@ -77,21 +82,45 @@ export const App: React.FC = () => {
     );
   }
 
-  // 2. LOGIN SCREEN (RBAC AUTH)
-  if (!authChecked) return <div className="loading-box">Проверка сессии...</div>;
-  if (!state) {
+  // 2. FULL PUBLIC REAL-ESTATE WEBSITE (default "/")
+  if (viewMode === "site") {
+    if (publicErr) return <div className="loading-box">Ошибка загрузки сайта: {publicErr}</div>;
+    if (!publicData) return <div className="loading-box">Загрузка сайта ЖК...</div>;
     return (
-      <LoginScreen
-        onSuccess={(res) => {
-          setState(res);
-          setActiveProjectId(res.projects[0]?.id || "");
-          setPage("dashboard");
-        }}
-      />
+      <>
+        <DeveloperSite
+          data={publicData}
+          onDataChange={setPublicData}
+          notify={notify}
+          onOpenCrm={() => setViewMode("admin")}
+        />
+        {toast && <div className="toast-pill">{toast}</div>}
+      </>
     );
   }
 
-  // 3. AUTHENTICATED SAAS ADMIN / MANAGER WORKSPACE
+  // 3. CRM / ADMIN LOGIN SCREEN
+  if (!authChecked) return <div className="loading-box">Проверка сессии...</div>;
+  if (!state) {
+    return (
+      <>
+        <div className="back-to-site-bar">
+          <button type="button" className="mini-btn" onClick={() => setViewMode("site")}>
+            <ArrowLeft size={14} /> Вернуться на сайт ЖК
+          </button>
+        </div>
+        <LoginScreen
+          onSuccess={(res) => {
+            setState(res);
+            setActiveProjectId(res.projects[0]?.id || "");
+            setPage("dashboard");
+          }}
+        />
+      </>
+    );
+  }
+
+  // 4. AUTHENTICATED SAAS ADMIN / MANAGER SYSTEM
   const isAdmin = state.user.role === "admin";
   const currentProjectId = state.projects.some((p) => p.id === activeProjectId)
     ? activeProjectId
@@ -117,7 +146,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="saas-shell">
-      {/* LEFT NAVIGATION SIDEBAR */}
       <aside className="saas-sidebar">
         <div className="saas-brand">
           <div className="brand-icon"><Building2 size={16} /></div>
@@ -127,7 +155,10 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Active Project Switcher */}
+        <button type="button" className="mini-btn" onClick={() => setViewMode("site")}>
+          <ArrowLeft size={13} /> Перейти на сайт ЖК
+        </button>
+
         <div className="saas-proj-switch">
           <label className="small muted">Активный ЖК</label>
           <select value={currentProjectId} onChange={(e) => setActiveProjectId(e.target.value)}>
@@ -160,7 +191,7 @@ export const App: React.FC = () => {
             rel="noopener noreferrer"
             className="saas-preview-link"
           >
-            <ExternalLink size={14} /> Открыть виджет ЖК
+            <ExternalLink size={14} /> Чистый виджет (Embed)
           </a>
         )}
 
@@ -175,7 +206,6 @@ export const App: React.FC = () => {
         </div>
       </aside>
 
-      {/* MAIN CONTENT AREA */}
       <main className="saas-main">
         {page === "dashboard" && (
           <AdminDashboard

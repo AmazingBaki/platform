@@ -1108,3 +1108,255 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--e
   border: 0;
   display: block;
 }
+
+.back-to-site-bar {
+  position: fixed;
+  top: 20px;
+  left: 24px;
+  z-index: 50;
+}
+
+/* ============================================================================
+   PUBLIC REAL-ESTATE DEVELOPER WEBSITE ("/")
+   ============================================================================ */
+.site-root {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.site-wrap {
+  width: 100%;
+  max-width: 1260px;
+  margin-inline: auto;
+  padding-inline: clamp(18px, 4vw, 44px);
+}
+
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 68px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.site-nav-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--f-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.site-brand-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+
+.site-links {
+  display: flex;
+  gap: 26px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.site-links a { text-decoration: none; color: inherit; }
+.site-links a:hover { color: var(--ink); }
+
+.site-nav-right { display: flex; align-items: center; gap: 10px; }
+
+.site-cta-sm {
+  padding: 8px 15px;
+  border-radius: 7px;
+  background: var(--emerald);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.site-cta-sm:hover { background: #176648; }
+
+.site-crm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 7px;
+  border: 1px solid var(--border-2);
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.site-crm-btn:hover { background: var(--bg); }
+
+/* SITE HERO */
+.site-hero {
+  padding: clamp(44px, 6vw, 84px) 0;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border);
+}
+
+.site-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  gap: clamp(28px, 4.5vw, 60px);
+  align-items: center;
+}
+
+.site-eyebrow {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gold-dark);
+  margin: 0 0 14px;
+}
+
+.site-hero-copy h1 {
+  font-family: var(--f-display);
+  font-size: clamp(30px, 3.6vw, 48px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  margin: 0 0 18px;
+}
+
+.site-lead {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  margin: 0 0 28px;
+  max-width: 50ch;
+}
+
+.site-hero-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 34px;
+}
+
+.site-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 8px;
+  background: var(--emerald);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+}
+.site-btn-primary:hover { background: #176648; }
+
+.site-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 8px;
+  border: 1px solid var(--border-2);
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 14px;
+  text-decoration: none;
+}
+.site-btn-outline:hover { background: var(--bg); }
+
+.site-hero-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.site-hero-facts strong { display: block; font-size: 20px; margin-bottom: 2px; }
+.site-hero-facts span { font-size: 12.5px; color: var(--ink-2); }
+
+.site-hero-media {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.site-hero-media img { width: 100%; height: auto; display: block; }
+
+/* EMBEDDED SELECTOR SECTION INSIDE WEBSITE */
+.site-selector-sec,
+.site-features-sec,
+.site-sales-sec {
+  padding: clamp(56px, 7vw, 96px) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.site-sec-head { max-width: 680px; margin-bottom: 28px; }
+.site-sec-head h2 { font-family: var(--f-display); font-size: clamp(24px, 3vw, 36px); margin: 0 0 10px; letter-spacing: -0.025em; }
+.site-sec-head p { margin: 0; font-size: 15.5px; }
+
+.site-widget-shell {
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-2);
+  background: #ffffff;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.06);
+}
+
+.site-widget-shell .o2-facade-screen {
+  width: 100%;
+  height: 680px;
+}
+
+.site-widget-shell .o2-floor-screen,
+.site-widget-shell .o2-unit-screen {
+  min-height: 680px;
+}
+
+/* FEATURES */
+.site-features-sec { background: #ffffff; }
+.site-feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.site-feat-card {
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.site-feat-card h3 { font-family: var(--f-display); font-size: 16px; margin: 14px 0 8px; }
+.site-feat-card p { font-size: 13.5px; color: var(--ink-2); margin: 0; line-height: 1.5; }
+
+/* SALES OFFICE */
+.site-sales-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 36px; align-items: center; }
+.site-sales-grid h2 { font-family: var(--f-display); font-size: 30px; margin: 0 0 12px; }
+.site-contact-list { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; font-size: 14.5px; }
+.site-contact-list > div { display: flex; align-items: center; gap: 10px; }
+
+.site-sales-card {
+  padding: 28px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+}
+.site-sales-card h3 { font-family: var(--f-display); margin: 0 0 10px; font-size: 18px; }
+.site-sales-card p { font-size: 14px; margin: 0 0 20px; line-height: 1.55; }
+
+.site-footer { padding: 26px 0; background: #ffffff; font-size: 13px; color: var(--ink-3); }
+.site-footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+@media (max-width: 960px) {
+  .site-links { display: none; }
+  .site-hero-grid, .site-feat-grid, .site-sales-grid { grid-template-columns: 1fr; }
+}
