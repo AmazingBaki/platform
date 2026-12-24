@@ -55,15 +55,16 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
   }, [shortlistIds]);
 
   function toggleShortlist(unitId: string) {
-    setShortlistIds((prev) => {
-      if (prev.includes(unitId)) return prev.filter((id) => id !== unitId);
-      if (prev.length >= 3) {
-        notify("Для сравнения можно выбрать максимум 3 квартиры");
-        return prev;
-      }
-      notify("Квартира добавлена в подборку сравнения");
-      return [...prev, unitId];
-    });
+    if (shortlistIds.includes(unitId)) {
+      setShortlistIds((prev) => prev.filter((id) => id !== unitId));
+      return;
+    }
+    if (shortlistIds.length >= 3) {
+      notify("Для сравнения можно выбрать максимум 3 квартиры");
+      return;
+    }
+    setShortlistIds((prev) => [...prev, unitId]);
+    notify("Квартира добавлена в подборку сравнения");
   }
 
   // Full Estimate Calculator state
