@@ -1,7 +1,9 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUpRight, Lock, MapPin, Phone, Calculator } from "lucide-react";
-import { formatMoney, STATUS_META, type PublicProjectState } from "../types";
+import { ArrowDown, ArrowUpRight, Lock, MapPin, Phone, X } from "lucide-react";
+import { api } from "../api";
+import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
+import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 
 interface Props {
   data: PublicProjectState;
@@ -21,12 +23,42 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
   const [catRooms, setCatRooms] = useState<number>(0);
   const catalogUnits = freeUnits.filter((u) => (catRooms === 0 ? true : u.rooms === catRooms)).slice(0, 6);
 
-  // Live Installment Calculator
-  const [calcPrice, setCalcPrice] = useState<number>(minPrice);
-  const [downPct, setDownPct] = useState<number>(30);
-  const [months, setMonths] = useState<number>(24);
-  const downPayment = Math.round((calcPrice * downPct) / 100);
-  const monthlyPayment = Math.round((calcPrice - downPayment) / Math.max(1, months));
+  // Full Estimate Calculator state
+  const [estimateUnitId, setEstimateUnitId] = useState<string>(freeUnits[0]?.id || units[0]?.id || "");
+  const selectedEstimateUnit: Unit | undefined =
+    units.find((u) => u.id === estimateUnitId) || freeUnits[0] || units[0];
+
+  const [pendingEstimate, setPendingEstimate] = useState<EstimateSummary | null>(null);
+  const [leadName, setLeadName] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
+  const [leadEmail, setLeadEmail] = useState("");
+  const [leadSending, setLeadSending] = useState(false);
+
+  async function submitEstimateLead(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pendingEstimate || !leadName.trim() || !leadPhone.trim()) return;
+    setLeadSending(true);
+    try {
+      const res = await api.submitPublicLead(project.slug, {
+        client_name: leadName.trim(),
+        phone: leadPhone.trim(),
+        email: leadEmail.trim(),
+        unit_id: pendingEstimate.unit.id,
+        budget: pendingEstimate.totalUsd,
+        source: "Калькулятор сметы",
+        notes: pendingEstimate.notesText,
+        reserve_unit: false,
+      });
+      onDataChange(res);
+      setPendingEstimate(null);
+      setLeadName("");
+      setLeadPhone("");
+      setLeadEmail("");
+      notify(`Смета по кв. ${pendingEstimate.unit.code} отправлена в отдел продаж!`);
+    } finally {
+      setLeadSending(false);
+    }
+  }
 
   return (
     <div className="site-root">
@@ -45,7 +77,7 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
             <nav className="lux-links" aria-label="Навигация">
               <a href="#selector">Выбор на фасаде</a>
               <a href="#catalog">Планировки</a>
-              <a href="#calculator">Рассрочка 0%</a>
+              <a href="#calculator">Расчёт сметы</a>
               <a href="#architecture">Архитектура</a>
             </nav>
 
@@ -164,9 +196,9 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
                   <a
                     href="#calculator"
                     className="lac-calc-link"
-                    onClick={() => setCalcPrice(u.price)}
+                    onClick={() => setEstimateUnitId(u.id)}
                   >
-                    Рассчитать <ArrowUpRight size={14} />
+                    Смета <ArrowUpRight size={14} />
                   </a>
                 </div>
               </div>
@@ -175,83 +207,54 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
         </div>
       </section>
 
-      {/* LIVE INSTALLMENT CALCULATOR */}
+      {/* FULL ESTIMATE & RENOVATION CALCULATOR */}
       <section id="calculator" className="lux-sec">
-        <div className="site-wrap lux-calc-grid">
-          <div>
-            <span className="lux-label">Финансовые условия</span>
-            <h2>Рассрочка 0% от застройщика</h2>
-            <p className="lux-sec-desc" style={{ marginBottom: 28 }}>
-              Подберите комфортный первоначальный взнос и срок выплаты — расчёт обновляется мгновенно.
+        <div className="site-wrap">
+          <div className="lux-sec-head" style={{ marginBottom: 28 }}>
+            <div>
+              <span className="lux-label">Онлайн-смета под ключ</span>
+              <h2>Рассчитайте полную смету покупки и ремонта</h2>
+            </div>
+            <p className="lux-sec-desc">
+              Выберите квартиру, пакет отделки, паркинг и схему оплаты — получите постатейную смету в USD или сомах с выгрузкой в PDF и отправкой в отдел продаж.
             </p>
-
-            <div className="calc-controls">
-              <label className="calc-field">
-                <div className="cf-head">
-                  <span>Стоимость квартиры</span>
-                  <strong className="mono">{formatMoney(calcPrice)}</strong>
-                </div>
-                <input
-                  type="range"
-                  min={55000}
-                  max={160000}
-                  step={1000}
-                  value={calcPrice}
-                  onChange={(e) => setCalcPrice(Number(e.target.value))}
-                />
-              </label>
-
-              <label className="calc-field">
-                <div className="cf-head">
-                  <span>Первоначальный взнос ({downPct}%)</span>
-                  <strong className="mono">{formatMoney(downPayment)}</strong>
-                </div>
-                <input
-                  type="range"
-                  min={20}
-                  max={70}
-                  step={5}
-                  value={downPct}
-                  onChange={(e) => setDownPct(Number(e.target.value))}
-                />
-              </label>
-
-              <div className="calc-field">
-                <div className="cf-head"><span>Срок рассрочки</span></div>
-                <div className="calc-months">
-                  {[12, 18, 24, 36].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className={`lux-fbtn ${months === m ? "active" : ""}`}
-                      onClick={() => setMonths(m)}
-                    >
-                      {m} мес.
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
           </div>
 
-          <div className="calc-result-card">
-            <div className="crc-top">
-              <Calculator size={18} color="#B89352" />
-              <span>Индивидуальный график</span>
-            </div>
-            <div className="crc-big">
-              <span>Ежемесячный платёж</span>
-              <strong className="mono">{formatMoney(monthlyPayment)} / мес</strong>
-            </div>
-            <div className="crc-rows">
-              <div><span>Первоначальный взнос</span><strong className="mono">{formatMoney(downPayment)}</strong></div>
-              <div><span>Остаток на {months} мес.</span><strong className="mono">{formatMoney(calcPrice - downPayment)}</strong></div>
-              <div><span>Переплата</span><strong className="mono" style={{ color: "#1B5E43" }}>0%</strong></div>
-            </div>
-            <a href="#selector" className="lux-btn-gold full">Выбрать квартиру под этот бюджет</a>
-          </div>
+          {selectedEstimateUnit && (
+            <EstimateCalculator
+              project={project}
+              units={freeUnits.length ? freeUnits : units}
+              selectedUnit={selectedEstimateUnit}
+              onSelectUnit={(u) => setEstimateUnitId(u.id)}
+              onAttachToLead={(summary) => setPendingEstimate(summary)}
+            />
+          )}
         </div>
       </section>
+
+      {pendingEstimate && (
+        <div className="o2-modal-bg" onClick={() => setPendingEstimate(null)}>
+          <form className="o2-modal" onClick={(e) => e.stopPropagation()} onSubmit={submitEstimateLead}>
+            <button type="button" className="o2-modal-close" onClick={() => setPendingEstimate(null)} aria-label="Закрыть">
+              <X size={18} />
+            </button>
+            <span className="o2-m-sub">Заявка со сметой</span>
+            <h2 className="o2-m-title">{project.name} · Кв. {pendingEstimate.unit.code}</h2>
+            <div className="o2-m-est-badge">
+              <strong>Итого под ключ: {formatMoney(pendingEstimate.totalUsd)}</strong>
+              <span>{pendingEstimate.finishLabel} · {pendingEstimate.paymentLabel}</span>
+            </div>
+            <div className="o2-m-fields">
+              <input required placeholder="Ваше имя *" value={leadName} onChange={(e) => setLeadName(e.target.value)} />
+              <input required placeholder="Телефон (+996 ...) *" value={leadPhone} onChange={(e) => setLeadPhone(e.target.value)} />
+              <input type="email" placeholder="E-mail для отправки PDF (необязательно)" value={leadEmail} onChange={(e) => setLeadEmail(e.target.value)} />
+            </div>
+            <button type="submit" className="o2-m-submit" disabled={leadSending}>
+              {leadSending ? "Отправка..." : "Отправить смету менеджеру"}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* EDITORIAL ARCHITECTURE LOOKBOOK WITH REAL INTERIOR PHOTOGRAPHY */}
       <section id="architecture" className="lux-sec alt">

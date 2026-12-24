@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { ArrowLeft, Compass, X } from "lucide-react";
+import { ArrowLeft, Calculator, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
+import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 
 interface Props {
   data: PublicProjectState;
@@ -113,7 +114,8 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
   const [hoveredFloorNum, setHoveredFloorNum] = useState<number | null>(null);
   const [hoveredUnitId, setHoveredUnitId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
-  const [unitTab, setUnitTab] = useState<"3d" | "cad" | "rooms">("3d");
+  const [unitTab, setUnitTab] = useState<"3d" | "cad" | "rooms" | "estimate">("3d");
+  const [attachedEstimate, setAttachedEstimate] = useState<EstimateSummary | null>(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
 
   const [clientName, setClientName] = useState("");
@@ -141,13 +143,16 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
         phone: phone.trim(),
         email: email.trim(),
         unit_id: selectedUnit.id,
-        budget: selectedUnit.price,
-        source: "Встроенный виджет",
-        notes: `Заявка с планировки кв. ${selectedUnit.code} (${selectedUnit.floor} этаж)`,
+        budget: attachedEstimate ? attachedEstimate.totalUsd : selectedUnit.price,
+        source: attachedEstimate ? "Калькулятор сметы" : "Встроенный виджет",
+        notes: attachedEstimate
+          ? attachedEstimate.notesText
+          : `Заявка с планировки кв. ${selectedUnit.code} (${selectedUnit.floor} этаж)`,
         reserve_unit: reserveNow,
       });
       onDataChange(res);
       setShowBookingModal(false);
+      setAttachedEstimate(null);
       setClientName("");
       setPhone("");
       setEmail("");
@@ -362,6 +367,9 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
             <button type="button" className={`o2-utab ${unitTab === "rooms" ? "active" : ""}`} onClick={() => setUnitTab("rooms")}>
               Экспликация комнат
             </button>
+            <button type="button" className={`o2-utab ${unitTab === "estimate" ? "active" : ""}`} onClick={() => setUnitTab("estimate")}>
+              Смета и ремонт
+            </button>
           </div>
 
           <span className="muted small">{project.name}</span>
@@ -374,6 +382,16 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
                 <img src="/unit-3d.jpg" alt={`3D планировка квартиры ${selectedUnit.code}`} className="unit-3d-img" />
               ) : unitTab === "cad" ? (
                 <IndividualUnitBlueprint unit={selectedUnit} />
+              ) : unitTab === "estimate" ? (
+                <EstimateCalculator
+                  project={project}
+                  selectedUnit={selectedUnit}
+                  compact
+                  onAttachToLead={(summary) => {
+                    setAttachedEstimate(summary);
+                    setShowBookingModal(true);
+                  }}
+                />
               ) : (
                 <div className="o2-explication">
                   <h3>Экспликация помещений — Кв. {selectedUnit.code}</h3>
@@ -431,7 +449,22 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
 
             {selectedUnit.notes && <p className="o2-us-notes">{selectedUnit.notes}</p>}
 
-            <button type="button" className="o2-gold-cta" onClick={() => setShowBookingModal(true)}>
+            <button
+              type="button"
+              className="o2-outline-cta"
+              onClick={() => setUnitTab(unitTab === "estimate" ? "3d" : "estimate")}
+            >
+              <Calculator size={15} /> {unitTab === "estimate" ? "Вернуться к 3D рендеру" : "Рассчитать смету и ремонт"}
+            </button>
+
+            <button
+              type="button"
+              className="o2-gold-cta"
+              onClick={() => {
+                setAttachedEstimate(null);
+                setShowBookingModal(true);
+              }}
+            >
               Оставить заявку →
             </button>
           </aside>
@@ -452,6 +485,13 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
                 <div><span>Комнат</span><strong>{selectedUnit.rooms}</strong></div>
                 <div><span>Площадь</span><strong>{selectedUnit.area} м²</strong></div>
               </div>
+
+              {attachedEstimate && (
+                <div className="o2-m-est-badge">
+                  <strong>Смета прикреплена: {formatMoney(attachedEstimate.totalUsd)}</strong>
+                  <span>{attachedEstimate.finishLabel} · {attachedEstimate.paymentLabel}</span>
+                </div>
+              )}
 
               <div className="o2-m-fields">
                 <input required placeholder="Ваше имя *" value={clientName} onChange={(e) => setClientName(e.target.value)} />
