@@ -265,12 +265,9 @@ export const TeamRoles: React.FC<Props> = ({ state, activeProjectId, onStateChan
           <tbody>
             {filteredUsers.map((u) => {
               const isSelf = u.id === state.user.id;
-              const initials = u.name
-                .split(" ")
-                .map((w) => w[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase();
+              const cleanName = u.name.replace(/\(.*?\)/g, "").trim();
+              const parts = cleanName.split(/\s+/).filter(Boolean);
+              const initials = (parts.length >= 2 ? parts[0][0] + parts[1][0] : cleanName.slice(0, 2)).toUpperCase();
               const dealsCount = countDealsForUser(u.name);
               const dateStr = u.created_at ? new Date(u.created_at).toLocaleDateString("ru-RU") : "—";
 

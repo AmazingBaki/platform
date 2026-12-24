@@ -53,7 +53,7 @@ export const LoginScreen: React.FC<Props> = ({ onSuccess }) => {
               doLogin("admin@planflow.kg", "admin123");
             }}
           >
-            <ShieldCheck size={16} color="#1E7E5A" />
+            <ShieldCheck size={16} color="#22C55E" />
             <div>
               <strong>Администратор</strong>
               <span>Проекты, Редактор, Embed, CRM, Команда</span>
@@ -69,7 +69,7 @@ export const LoginScreen: React.FC<Props> = ({ onSuccess }) => {
               doLogin("manager@planflow.kg", "manager123");
             }}
           >
-            <UserCheck size={16} color="#CFA255" />
+            <UserCheck size={16} color="#D4A853" />
             <div>
               <strong>Менеджер продаж</strong>
               <span>Дашборд, CRM-воронка и Шахматка</span>

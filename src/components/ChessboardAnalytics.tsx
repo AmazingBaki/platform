@@ -140,17 +140,17 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
           <small>{soldUnits.length} кв. · {soldArea.toFixed(1)} из {totalArea.toFixed(1)} м²</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>В брони</span><Clock size={16} color="#F59E0B" /></div>
+          <div className="kpi-top"><span>В брони</span><Clock size={16} color="#D4A853" /></div>
           <strong className="mono">{formatMoney(reservedValue)}</strong>
           <small>{reservedUnits.length} кв. ожидают договор</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Свободный остаток</span><Building2 size={16} color="#60A5FA" /></div>
+          <div className="kpi-top"><span>Свободный остаток</span><Building2 size={16} color="#F5F5F7" /></div>
           <strong className="mono">{formatMoney(availValue)}</strong>
           <small>{availUnits.length} кв. доступно к продаже</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#A78BFA" /></div>
+          <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#9CA3AF" /></div>
           <strong className="mono">{convRate}%</strong>
           <small>{state.deals.length} активных и закрытых сделок</small>
         </div>

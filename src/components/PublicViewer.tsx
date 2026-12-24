@@ -47,13 +47,13 @@ function getRoomBreakdown(unit: Unit) {
 
 const CompassRose: React.FC = () => (
   <svg className="o2-compass" viewBox="0 0 84 84" width="76" height="76" aria-hidden="true">
-    <circle cx="42" cy="42" r="24" fill="none" stroke="#1D4D3B" strokeWidth="1" strokeOpacity="0.35" />
-    <polygon points="42,14 46,42 42,48 38,42" fill="#1D4D3B" />
-    <polygon points="42,70 46,42 42,36 38,42" fill="#E5E5E0" />
-    <text x="42" y="10" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">С</text>
-    <text x="42" y="81" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">Ю</text>
-    <text x="77" y="45" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">В</text>
-    <text x="7" y="45" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">З</text>
+    <circle cx="42" cy="42" r="24" fill="none" stroke="#F5F5F7" strokeWidth="1" strokeOpacity="0.25" />
+    <polygon points="42,14 46,42 42,48 38,42" fill="#F5F5F7" />
+    <polygon points="42,70 46,42 42,36 38,42" fill="rgba(255,255,255,0.2)" />
+    <text x="42" y="10" textAnchor="middle" fill="#9CA3AF" fontSize="9" fontWeight="600">С</text>
+    <text x="42" y="81" textAnchor="middle" fill="#9CA3AF" fontSize="9" fontWeight="600">Ю</text>
+    <text x="77" y="45" textAnchor="middle" fill="#9CA3AF" fontSize="9" fontWeight="600">В</text>
+    <text x="7" y="45" textAnchor="middle" fill="#9CA3AF" fontSize="9" fontWeight="600">З</text>
   </svg>
 );
 
@@ -377,7 +377,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
                   const isSold = u.status === "sold";
                   const isReserved = u.status === "reserved";
                   const isDimmed = hasActiveFilter && !matchesFilter(u);
-                  const badgeColor = isSold ? "#94A3B8" : isReserved ? "#B45309" : u.rooms >= 3 ? "#111111" : "#1D4D3B";
+                  const badgeColor = isSold ? "#64748B" : isReserved ? "#D4A853" : u.rooms >= 3 ? "#090A0D" : "#22C55E";
 
                   return (
                     <g
@@ -436,9 +436,9 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
               <div className="o2-metric-row subtle"><span>Сдача проекта</span><strong>{project.delivery_date}</strong></div>
             </div>
             <div className="o2-legend">
-              <div><span className="dot" style={{ background: "#1D4D3B" }} /> Доступно к продаже</div>
-              <div><span className="dot" style={{ background: "#B45309" }} /> Забронировано</div>
-              <div><span className="dot" style={{ background: "#94A3B8" }} /> Продано</div>
+              <div><span className="dot" style={{ background: "#22C55E" }} /> Доступно к продаже</div>
+              <div><span className="dot" style={{ background: "#D4A853" }} /> Забронировано</div>
+              <div><span className="dot" style={{ background: "#64748B" }} /> Продано</div>
             </div>
             <div className="o2-address">Адрес: {project.address}</div>
           </aside>
@@ -514,10 +514,10 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
               <CompassRose />
               <div className="o2-keyplan-map">
                 <svg viewBox="0 0 180 110" width="160" height="98">
-                  <rect x="20" y="14" width="66" height="36" fill={wingIdx === 1 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
-                  <rect x="92" y="14" width="66" height="36" fill={wingIdx === 2 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
-                  <rect x="20" y="56" width="66" height="36" fill={wingIdx === 3 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
-                  <rect x="92" y="56" width="66" height="36" fill={wingIdx === 4 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
+                  <rect x="20" y="14" width="66" height="36" rx="4" fill={wingIdx === 1 ? "#F5F5F7" : "rgba(255,255,255,0.08)"} stroke="rgba(255,255,255,0.2)" />
+                  <rect x="92" y="14" width="66" height="36" rx="4" fill={wingIdx === 2 ? "#F5F5F7" : "rgba(255,255,255,0.08)"} stroke="rgba(255,255,255,0.2)" />
+                  <rect x="20" y="56" width="66" height="36" rx="4" fill={wingIdx === 3 ? "#F5F5F7" : "rgba(255,255,255,0.08)"} stroke="rgba(255,255,255,0.2)" />
+                  <rect x="92" y="56" width="66" height="36" rx="4" fill={wingIdx === 4 ? "#F5F5F7" : "rgba(255,255,255,0.08)"} stroke="rgba(255,255,255,0.2)" />
                 </svg>
                 <span className="o2-street">{project.address}</span>
               </div>

@@ -69,22 +69,22 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
       {/* KPI STRIP */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-top"><span>Выручка (Продано)</span><CheckCircle2 size={16} color="#1B5E43" /></div>
+          <div className="kpi-top"><span>Выручка (Продано)</span><CheckCircle2 size={16} color="#22C55E" /></div>
           <strong className="mono">{formatMoney(revenue)}</strong>
           <small>{soldUnits.length} квартир закрыто ({soldPct}%)</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>В брони</span><Clock size={16} color="#B89352" /></div>
+          <div className="kpi-top"><span>В брони</span><Clock size={16} color="#D4A853" /></div>
           <strong className="mono">{formatMoney(reservedSum)}</strong>
           <small>{reservedUnits.length} квартир в резерве</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Свободный остаток</span><Building2 size={16} color="#3B82F6" /></div>
+          <div className="kpi-top"><span>Свободный остаток</span><Building2 size={16} color="#F5F5F7" /></div>
           <strong className="mono">{formatMoney(availSum)}</strong>
           <small>{availUnits.length} квартир в продаже</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#7C3AED" /></div>
+          <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#9CA3AF" /></div>
           <strong className="mono">{conv}%</strong>
           <small>{state.deals.length} лидов в базе</small>
         </div>
@@ -96,9 +96,9 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
           <div className="panel-head">
             <span className="panel-title">Продажи по этажам</span>
             <div className="chart-legend">
-              <span><i style={{ background: "#1B5E43" }} /> Продано</span>
-              <span><i style={{ background: "#CFA255" }} /> Бронь</span>
-              <span><i style={{ background: "#E5E7EB" }} /> Свободно</span>
+              <span><i style={{ background: "#22C55E" }} /> Продано</span>
+              <span><i style={{ background: "#D4A853" }} /> Бронь</span>
+              <span><i style={{ background: "rgba(255,255,255,0.16)" }} /> Свободно</span>
             </div>
           </div>
 
@@ -112,9 +112,9 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
               return (
                 <div key={fl} className="fbc-col">
                   <div className="fbc-stack">
-                    <div className="fbc-seg" style={{ height: `${(nAvail / tot) * 100}%`, background: "#E5E7EB" }} title={`Свободно: ${nAvail}`} />
-                    <div className="fbc-seg" style={{ height: `${(nRes / tot) * 100}%`, background: "#CFA255" }} title={`Бронь: ${nRes}`} />
-                    <div className="fbc-seg" style={{ height: `${(nSold / tot) * 100}%`, background: "#1B5E43" }} title={`Продано: ${nSold}`} />
+                    <div className="fbc-seg" style={{ height: `${(nAvail / tot) * 100}%`, background: "rgba(255,255,255,0.12)" }} title={`Свободно: ${nAvail}`} />
+                    <div className="fbc-seg" style={{ height: `${(nRes / tot) * 100}%`, background: "#D4A853" }} title={`Бронь: ${nRes}`} />
+                    <div className="fbc-seg" style={{ height: `${(nSold / tot) * 100}%`, background: "#22C55E" }} title={`Продано: ${nSold}`} />
                   </div>
                   <span className="mono fbc-lbl">{fl} эт.</span>
                 </div>
@@ -127,13 +127,13 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
           <div className="panel-head"><span className="panel-title">Реализация фонда</span></div>
           <div className="ring-wrap">
             <svg viewBox="0 0 110 110" width="134" height="134">
-              <circle cx="55" cy="55" r="44" fill="none" stroke="#ECEAE4" strokeWidth="11" />
+              <circle cx="55" cy="55" r="44" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="11" />
               <circle
                 cx="55"
                 cy="55"
                 r="44"
                 fill="none"
-                stroke="#CFA255"
+                stroke="#D4A853"
                 strokeWidth="11"
                 strokeDasharray={ringCirc}
                 strokeDashoffset={ringCirc * (1 - occupiedPct / 100)}
@@ -144,16 +144,16 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
                 cy="55"
                 r="44"
                 fill="none"
-                stroke="#1B5E43"
+                stroke="#22C55E"
                 strokeWidth="11"
                 strokeDasharray={ringCirc}
                 strokeDashoffset={ringCirc * (1 - soldPct / 100)}
                 transform="rotate(-90 55 55)"
               />
-              <text x="55" y="54" textAnchor="middle" fill="#181A1F" fontSize="20" fontWeight="700" fontFamily="monospace">
+              <text x="55" y="54" textAnchor="middle" fill="#F5F5F7" fontSize="20" fontWeight="700" fontFamily="monospace">
                 {occupiedPct}%
               </text>
-              <text x="55" y="70" textAnchor="middle" fill="#6B7280" fontSize="9.5">
+              <text x="55" y="70" textAnchor="middle" fill="#9CA3AF" fontSize="9.5">
                 продано/бронь
               </text>
             </svg>
@@ -208,7 +208,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
                     <strong>Кв. {unit.code}</strong>
                     <div className="small muted">{unit.floor} эт. · {unit.area} м²</div>
                   </div>
-                  <span className="mono" style={{ color: hoursLeft <= 12 ? "#DC2626" : "#B45309", fontWeight: 600 }}>
+                  <span className="mono" style={{ color: hoursLeft <= 12 ? "#F87171" : "#D4A853", fontWeight: 600 }}>
                     осталось {hoursLeft} ч
                   </span>
                 </div>

@@ -113,17 +113,17 @@ export interface PublicProjectSummary {
 }
 
 export const STATUS_META: Record<UnitStatus, { label: string; color: string; bg: string }> = {
-  available: { label: "Свободно", color: "#1E7E5A", bg: "rgba(30,126,90,0.14)" },
-  reserved: { label: "Бронь", color: "#C48824", bg: "rgba(207,162,85,0.18)" },
-  sold: { label: "Продано", color: "#94A3B8", bg: "rgba(148,163,184,0.18)" },
+  available: { label: "Свободно", color: "#22C55E", bg: "rgba(34, 197, 94, 0.14)" },
+  reserved: { label: "Бронь", color: "#D4A853", bg: "rgba(212, 168, 83, 0.16)" },
+  sold: { label: "Продано", color: "#64748B", bg: "rgba(100, 116, 139, 0.16)" },
 };
 
 export const DEAL_STAGES: { key: DealStage; label: string; color: string }[] = [
-  { key: "new", label: "Новый лид", color: "#3B82F6" },
-  { key: "viewing", label: "Показ", color: "#8B5CF6" },
-  { key: "reserved", label: "Бронь", color: "#CFA255" },
-  { key: "contract", label: "Договор", color: "#0EA5E9" },
-  { key: "paid", label: "Оплачено", color: "#1E7E5A" },
+  { key: "new", label: "Новый лид", color: "#9CA3AF" },
+  { key: "viewing", label: "Показ", color: "#E5E7EB" },
+  { key: "reserved", label: "Бронь", color: "#D4A853" },
+  { key: "contract", label: "Договор", color: "#CBD5E1" },
+  { key: "paid", label: "Оплачено", color: "#22C55E" },
 ];
 
 export function formatMoney(n: number): string {

@@ -70,21 +70,21 @@ export const LocationMap: React.FC<{ projectName: string; address: string }> = (
 
         <div className="loc-grid">
           <div className="loc-map-canvas" role="img" aria-label={`Карта окружения ${projectName}`}>
-            {/* Stylized architectural street grid & distance rings */}
+            {/* Stylized dark architectural street grid & distance rings */}
             <svg viewBox="0 0 800 460" className="loc-svg" preserveAspectRatio="xMidYMid slice">
-              <rect width="800" height="460" fill="#EFECE4" />
-              <path d="M0 160 L800 130 M0 320 L800 350 M220 0 L190 460 M540 0 L570 460" stroke="#DFDACE" strokeWidth="14" />
-              <path d="M0 245 L800 225" stroke="#FFFFFF" strokeWidth="20" />
-              <path d="M395 0 L410 460" stroke="#FFFFFF" strokeWidth="16" />
+              <rect width="800" height="460" fill="#0D0F14" />
+              <path d="M0 160 L800 130 M0 320 L800 350 M220 0 L190 460 M540 0 L570 460" stroke="#181C24" strokeWidth="14" />
+              <path d="M0 245 L800 225" stroke="#222733" strokeWidth="20" />
+              <path d="M395 0 L410 460" stroke="#222733" strokeWidth="16" />
               {/* Park green patches */}
-              <rect x="60" y="55" width="165" height="110" rx="18" fill="#DCE8DF" />
-              <rect x="575" y="45" width="170" height="115" rx="18" fill="#DCE8DF" />
+              <rect x="60" y="55" width="165" height="110" rx="18" fill="rgba(34, 197, 94, 0.10)" stroke="rgba(34, 197, 94, 0.24)" />
+              <rect x="575" y="45" width="170" height="115" rx="18" fill="rgba(34, 197, 94, 0.10)" stroke="rgba(34, 197, 94, 0.24)" />
               {/* 5 min & 10 min walking radius circles */}
-              <circle cx="400" cy="230" r="110" fill="rgba(27,94,67,0.05)" stroke="rgba(27,94,67,0.28)" strokeDasharray="5 5" />
-              <circle cx="400" cy="230" r="205" fill="none" stroke="rgba(20,22,26,0.14)" strokeDasharray="4 6" />
-              <text x="400" y="114" textAnchor="middle" fill="#1B5E43" fontSize="11" fontWeight="600">5 мин пешком</text>
-              <text x="400" y="20" textAnchor="middle" fill="#6B7280" fontSize="11">10 мин пешком</text>
-              <text x="115" y="250" fill="#8C867A" fontSize="11" fontWeight="600">ул. Токомбаева (Южная магистраль)</text>
+              <circle cx="400" cy="230" r="110" fill="rgba(255, 255, 255, 0.03)" stroke="rgba(255, 255, 255, 0.24)" strokeDasharray="5 5" />
+              <circle cx="400" cy="230" r="205" fill="none" stroke="rgba(255, 255, 255, 0.10)" strokeDasharray="4 6" />
+              <text x="400" y="114" textAnchor="middle" fill="#F5F5F7" fontSize="11" fontWeight="600">5 мин пешком</text>
+              <text x="400" y="20" textAnchor="middle" fill="#9CA3AF" fontSize="11">10 мин пешком</text>
+              <text x="115" y="250" fill="#9CA3AF" fontSize="11" fontWeight="600">ул. Токомбаева (Южная магистраль)</text>
             </svg>
 
             {/* Center Project Pin */}
