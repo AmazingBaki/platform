@@ -479,6 +479,7 @@ export const App: React.FC = () => {
             state={state}
             projectId={currentProjectId}
             onStateChange={setState}
+            onOpenProjects={() => setPage("projects")}
             notify={notify}
           />
         )}

@@ -11,6 +11,8 @@ import {
   Check,
   X,
   Layers,
+  ImagePlus,
+  Building2,
 } from "lucide-react";
 import { api } from "../api";
 import { STATUS_META, type AppState, type MapShape } from "../types";
@@ -21,10 +23,11 @@ interface Props {
   state: AppState;
   projectId: string;
   onStateChange: (next: AppState) => void;
+  onOpenProjects?: () => void;
   notify: (msg: string) => void;
 }
 
-export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
+export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, onOpenProjects, notify }) => {
   const projArtboards = state.artboards.filter((a) => a.project_id === projectId);
   const projUnits = state.units.filter((u) => u.project_id === projectId);
   const [artboardId, setArtboardId] = useState<string>(projArtboards[0]?.id || "");
@@ -35,8 +38,14 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
   const [rectCur, setRectCur] = useState<[number, number] | null>(null);
   const [dragVertex, setDragVertex] = useState<{ shapeId: string; idx: number } | null>(null);
   const [localPts, setLocalPts] = useState<[number, number][] | null>(null);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [upKind, setUpKind] = useState<"masterplan" | "floor">("masterplan");
+  const [upName, setUpName] = useState("");
+  const [upFloor, setUpFloor] = useState<number>(projArtboards.length + 1);
+  const [upImg, setUpImg] = useState<{ url: string; width: number; height: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const replaceFileRef = useRef<HTMLInputElement | null>(null);
   const debounceRef = useRef<number | null>(null);
   const pendingPatchRef = useRef<{ shapeId: string; patch: Partial<MapShape> } | null>(null);
 
@@ -230,29 +239,103 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     }
   }
 
-  async function handleUploadArtboard(e: React.ChangeEvent<HTMLInputElement>) {
+  function readImageWithSize(file: File): Promise<{ url: string; width: number; height: number }> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const url = String(reader.result);
+        const img = new Image();
+        img.onload = () => {
+          const w = 1000;
+          const h = Math.max(360, Math.min(1200, Math.round((img.naturalHeight / Math.max(1, img.naturalWidth)) * w)));
+          resolve({ url, width: w, height: h });
+        };
+        img.onerror = () => resolve({ url, width: 1000, height: 562 });
+        img.src = url;
+      };
+      reader.onerror = () => reject(new Error("Ошибка чтения файла"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handlePickUploadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const name = file.name.replace(/\.[^.]+$/, "");
-      try {
-        const res = await api.createArtboard({
-          project_id: projectId,
-          name: name || "Новый этаж",
-          kind: "floor",
-          floor_number: projArtboards.length + 1,
-          image_url: String(reader.result),
-        });
-        onStateChange(res);
-        setArtboardId(res.id);
-        notify(`План «${name}» загружен`);
-      } catch (err) {
-        notify(err instanceof Error ? err.message : "Не удалось загрузить план");
+    try {
+      const imgData = await readImageWithSize(file);
+      setUpImg(imgData);
+      if (!upName.trim()) {
+        setUpName(upKind === "masterplan" ? "Новый фасад" : `Этаж ${upFloor}`);
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось прочитать изображение");
+    }
     e.target.value = "";
+  }
+
+  async function handleCreateArtboardSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!upImg) {
+      notify("Сначала выберите изображение фасада или этажа");
+      return;
+    }
+    try {
+      const res = await api.createArtboard({
+        project_id: projectId,
+        name: upName.trim() || (upKind === "masterplan" ? "Фасад" : `Этаж ${upFloor}`),
+        kind: upKind,
+        floor_number: upKind === "masterplan" ? 0 : upFloor,
+        image_url: upImg.url,
+        width: upImg.width,
+        height: upImg.height,
+      });
+      onStateChange(res);
+      setArtboardId(res.id);
+      setTool("polygon");
+      setShowUploadModal(false);
+      setUpImg(null);
+      setUpName("");
+      notify(upKind === "masterplan" ? "Новый фасад создан — можно рисовать зоны!" : "Новый план этажа создан!");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось создать план");
+    }
+  }
+
+  async function handleReplaceArtboardImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !artboard) return;
+    try {
+      const imgData = await readImageWithSize(file);
+      const res = await api.updateArtboard(artboard.id, {
+        image_url: imgData.url,
+        width: imgData.width,
+        height: imgData.height,
+      });
+      onStateChange(res);
+      notify(`Изображение для «${artboard.name}» обновлено`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось заменить фото");
+    }
+    e.target.value = "";
+  }
+
+  async function handleDeleteArtboard(id: string, name: string) {
+    if (projArtboards.length <= 1) {
+      notify("В проекте должен остаться хотя бы один план");
+      return;
+    }
+    try {
+      const res = await api.deleteArtboard(id);
+      onStateChange(res);
+      if (artboardId === id) {
+        const next = res.artboards.find((a) => a.project_id === projectId);
+        setArtboardId(next?.id || "");
+        setSelectedId(null);
+      }
+      notify(`План «${name}» удалён`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось удалить план");
+    }
   }
 
   async function patchShapeById(shapeId: string, patch: Partial<MapShape>) {
@@ -328,18 +411,37 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
         <div className="panel-section">
           <div className="panel-head">
             <span className="panel-title">Артборды (Планы)</span>
-            <button type="button" className="mini-btn" onClick={() => fileRef.current?.click()} title="Загрузить свой план (PNG/JPG/SVG)">
-              <Upload size={13} /> Загрузить
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={() => {
+                setUpFloor(projArtboards.filter((a) => a.kind === "floor").length + 2);
+                setUpName("");
+                setUpImg(null);
+                setShowUploadModal(true);
+              }}
+              title="Добавить новый фасад или план этажа"
+            >
+              <Upload size={13} /> Новый план
             </button>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleUploadArtboard} />
           </div>
+
+          {onOpenProjects && (
+            <button
+              type="button"
+              className="mini-btn"
+              style={{ width: "100%", marginBottom: 10, justifyContent: "center" }}
+              onClick={onOpenProjects}
+            >
+              <Building2 size={13} /> Создать отдельный ЖК
+            </button>
+          )}
 
           <div className="list-col">
             {projArtboards.map((a) => (
-              <button
+              <div
                 key={a.id}
-                type="button"
-                className={`list-item ${a.id === artboard?.id ? "active" : ""}`}
+                className={`layer-row ${a.id === artboard?.id ? "active" : ""}`}
                 onClick={() => {
                   setArtboardId(a.id);
                   setSelectedId(null);
@@ -351,8 +453,26 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                 }}
               >
                 <span className="item-dot" style={{ background: a.kind === "masterplan" ? "#60A5FA" : "#34D399" }} />
-                <span className="truncate">{a.name}</span>
-              </button>
+                <span className="truncate" style={{ flex: 1 }}>
+                  {a.name}
+                  <small className="muted" style={{ marginLeft: 6, fontSize: 10 }}>
+                    {a.kind === "masterplan" ? "Фасад" : "Этаж"}
+                  </small>
+                </span>
+                {projArtboards.length > 1 && (
+                  <button
+                    type="button"
+                    className="icon-ghost danger"
+                    title="Удалить план"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      handleDeleteArtboard(a.id, a.name);
+                    }}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -413,6 +533,14 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
             <button type="button" className={`tool-btn ${tool === "pin" ? "active" : ""}`} onClick={() => { setTool("pin"); setSelectedId(null); setDraftPts([]); }}>
               <MapPin size={15} /> Пин
             </button>
+            {artboard && (
+              <>
+                <button type="button" className="tool-btn" onClick={() => replaceFileRef.current?.click()} title="Заменить фото текущего плана">
+                  <ImagePlus size={15} /> Заменить фото
+                </button>
+                <input ref={replaceFileRef} type="file" accept="image/*" hidden onChange={handleReplaceArtboardImage} />
+              </>
+            )}
           </div>
 
           {tool === "polygon" && (
@@ -653,6 +781,63 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
           </div>
         )}
       </aside>
+      {/* UPLOAD NEW FACADE / FLOOR MODAL */}
+      {showUploadModal && (
+        <div className="o2-modal-bg" onClick={() => setShowUploadModal(false)}>
+          <form className="o2-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateArtboardSubmit}>
+            <button type="button" className="o2-modal-close" onClick={() => setShowUploadModal(false)} aria-label="Закрыть">
+              <X size={18} />
+            </button>
+            <span className="o2-m-sub">Редактор планов</span>
+            <h2 className="o2-m-title">Новый фасад или план этажа</h2>
+
+            <div className="o2-m-fields">
+              <label className="field">
+                <span>Тип плана</span>
+                <select value={upKind} onChange={(e) => setUpKind(e.target.value as "masterplan" | "floor")}>
+                  <option value="masterplan">Фасад / Генплан (главный вид здания)</option>
+                  <option value="floor">План этажа (поэтажная схема квартир)</option>
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Название</span>
+                <input
+                  required
+                  value={upName}
+                  onChange={(e) => setUpName(e.target.value)}
+                  placeholder={upKind === "masterplan" ? "Например, Фасад Корпус Б" : `Например, Этаж ${upFloor}`}
+                />
+              </label>
+
+              {upKind === "floor" && (
+                <label className="field">
+                  <span>Номер этажа</span>
+                  <input type="number" min={1} max={35} value={upFloor} onChange={(e) => setUpFloor(Number(e.target.value))} />
+                </label>
+              )}
+
+              <label className="field">
+                <span>Изображение (PNG / JPG / WebP)</span>
+                <button type="button" className="mini-btn" onClick={() => fileRef.current?.click()}>
+                  <Upload size={14} /> {upImg ? "Файл выбран — заменить" : "Выбрать файл с компьютера"}
+                </button>
+                <input ref={fileRef} type="file" accept="image/*" hidden onChange={handlePickUploadFile} />
+              </label>
+
+              {upImg && (
+                <div style={{ borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)", maxHeight: 160 }}>
+                  <img src={upImg.url} alt="Превью" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                </div>
+              )}
+            </div>
+
+            <button type="submit" className="o2-m-submit">
+              Создать и открыть в редакторе
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

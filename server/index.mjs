@@ -641,6 +641,28 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }
 
+    if (req.method === "PATCH" && p.startsWith("/api/artboards/")) {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
+      const id = p.split("/").pop();
+      const b = await readBody(req);
+      const { rows } = await pool.query("SELECT * FROM artboards WHERE id = $1", [id]);
+      const cur = rows[0];
+      if (!cur) return sendJson(res, 404, { error: "План не найден" });
+      await pool.query(
+        `UPDATE artboards SET name = $1, kind = $2, floor_number = $3, image_url = $4, width = $5, height = $6 WHERE id = $7`,
+        [
+          b.name !== undefined ? String(b.name).trim() || cur.name : cur.name,
+          b.kind === "masterplan" || b.kind === "floor" ? b.kind : cur.kind,
+          b.floor_number !== undefined ? Number(b.floor_number) : cur.floor_number,
+          b.image_url !== undefined ? String(b.image_url) : cur.image_url,
+          b.width !== undefined ? Number(b.width) : cur.width,
+          b.height !== undefined ? Number(b.height) : cur.height,
+          id,
+        ]
+      );
+      return sendJson(res, 200, await getFullAdminState(user));
+    }
+
     if (req.method === "DELETE" && p.startsWith("/api/artboards/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();

@@ -64,6 +64,8 @@ export const api = {
   // Artboards & Shapes (Admin)
   createArtboard: (data: Partial<Artboard>) =>
     req<AppState & { id: string }>("/api/artboards", { method: "POST", body: JSON.stringify(data) }),
+  updateArtboard: (id: string, data: Partial<Artboard>) =>
+    req<AppState>(`/api/artboards/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteArtboard: (id: string) => req<AppState>(`/api/artboards/${id}`, { method: "DELETE" }),
 
   createShape: (data: Partial<MapShape>) =>
