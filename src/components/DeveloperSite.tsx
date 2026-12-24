@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowDown, ArrowUpRight, Clock, Heart, MapPin, Phone, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, Clock, Heart, MapPin, Phone, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
@@ -17,14 +17,14 @@ interface Props {
   data: PublicProjectState;
   projects?: PublicProjectSummary[];
   onSelectProjectSlug?: (slug: string) => void;
+  onBackToHome?: () => void;
   onDataChange: (next: PublicProjectState) => void;
   notify: (msg: string) => void;
 }
 
 export const DeveloperSite: React.FC<Props> = ({
   data,
-  projects = [],
-  onSelectProjectSlug,
+  onBackToHome,
   onDataChange,
   notify,
 }) => {
@@ -130,34 +130,19 @@ export const DeveloperSite: React.FC<Props> = ({
 
   return (
     <div className="site-root">
-      {/* TOP PORTFOLIO SWITCHER BAR */}
-      {projects.length > 0 && onSelectProjectSlug && (
-        <div className="dev-topbar" role="region" aria-label="Объекты застройщика">
-          <div className="site-wrap dev-topbar-inner">
-            <span className="dev-topbar-label">Объекты ({projects.length}):</span>
-            <div className="dev-topbar-tabs" role="group" aria-label="Переключатель ЖК">
-              {projects.map((pr) => (
-                <button
-                  key={pr.id}
-                  type="button"
-                  className={`dev-topbar-tab ${pr.slug === project.slug ? "active" : ""}`}
-                  onClick={() => onSelectProjectSlug(pr.slug)}
-                >
-                  <strong>{pr.name}</strong>
-                  <span className="mono">{pr.free_count} кв. · от {formatMoney(pr.min_price)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* STICKY WHITE ARCHITECTURAL HEADER */}
+      {/* CLEAN ARCHITECTURAL HEADER (NO EXTRA TOP BAR) */}
       <header className="lux-nav">
         <div className="site-wrap lux-nav-inner">
-          <a href="#hero" className="lux-brand">
-            <span>{project.name}</span>
-          </a>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            {onBackToHome && (
+              <button type="button" className="lux-back-home-btn" onClick={onBackToHome}>
+                <ArrowLeft size={14} /> Все объекты
+              </button>
+            )}
+            <a href="#hero" className="lux-brand">
+              <span>{project.name}</span>
+            </a>
+          </div>
 
           <nav className="lux-links" aria-label="Навигация">
             <a href="#selector">Выбор на фасаде</a>

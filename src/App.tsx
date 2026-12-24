@@ -15,6 +15,7 @@ import {
 import { api, getStoredToken, setStoredToken } from "./api";
 import type { AppState, PublicProjectState, PublicProjectSummary } from "./types";
 import { DeveloperSite } from "./components/DeveloperSite";
+import { DeveloperHome } from "./components/DeveloperHome";
 import { LoginScreen } from "./components/LoginScreen";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { ProjectsEmbed } from "./components/ProjectsEmbed";
@@ -28,16 +29,23 @@ import { SiteContentEditor } from "./components/SiteContentEditor";
 type AdminPage = "dashboard" | "projects" | "crm" | "team";
 type ProjectTab = "chess" | "editor" | "crm" | "content" | "overview";
 
+function parseProjectSlugFromLocation(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("embed")) return params.get("embed");
+  if (params.get("project")) return params.get("project");
+  const m = window.location.pathname.match(/^\/projects\/([^/]+)\/?$/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const embedSlug = params.get("embed");
-  const initialProjectSlug = params.get("project") || embedSlug || "alatoo";
   const pathname = window.location.pathname.replace(/\/+$/, "");
   const startInAdmin = pathname === "/admin" || params.get("admin") === "1";
 
   const [viewMode, setViewMode] = useState<"site" | "admin">(startInAdmin ? "admin" : "site");
   const [publicProjects, setPublicProjects] = useState<PublicProjectSummary[]>([]);
-  const [publicSlug, setPublicSlug] = useState<string>(initialProjectSlug);
+  const [publicSlug, setPublicSlug] = useState<string | null>(() => parseProjectSlugFromLocation());
   const [publicData, setPublicData] = useState<PublicProjectState | null>(null);
   const [publicErr, setPublicErr] = useState<string | null>(null);
 
@@ -65,14 +73,39 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [viewMode, state]);
 
-  function goToPublicSite() {
+  useEffect(() => {
+    const onPop = () => {
+      const nextPath = window.location.pathname.replace(/\/+$/, "");
+      const nextParams = new URLSearchParams(window.location.search);
+      if (nextPath === "/admin" || nextParams.get("admin") === "1") {
+        setViewMode("admin");
+      } else {
+        setViewMode("site");
+        setPublicSlug(parseProjectSlugFromLocation());
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function openPublicProject(slug: string) {
+    setPublicData(null);
+    setPublicSlug(slug);
     setViewMode("site");
-    const url = new URL(window.location.href);
-    if (url.pathname === "/admin" || url.pathname === "/wp-admin") {
-      url.pathname = "/";
-    }
-    url.searchParams.delete("admin");
-    window.history.replaceState({}, "", url.pathname + url.search);
+    window.history.pushState({}, "", `/projects/${encodeURIComponent(slug)}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goToDeveloperHome() {
+    setPublicSlug(null);
+    setPublicData(null);
+    setViewMode("site");
+    window.history.pushState({}, "", "/");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goToPublicSite() {
+    goToDeveloperHome();
   }
 
   function notify(msg: string) {
@@ -92,7 +125,12 @@ export const App: React.FC = () => {
   // Load public site / embed project
   useEffect(() => {
     if (!embedSlug && viewMode !== "site") return;
-    const slug = embedSlug || publicSlug || "alatoo";
+    const slug = embedSlug || publicSlug;
+    if (!slug) {
+      setPublicData(null);
+      setPublicErr(null);
+      return;
+    }
     setPublicErr(null);
     api
       .getPublicProject(slug)
@@ -195,22 +233,24 @@ export const App: React.FC = () => {
     );
   }
 
-  // 2. FULL PUBLIC REAL-ESTATE WEBSITE (default "/")
+  // 2. FULL PUBLIC REAL-ESTATE WEBSITE ("/" = Developer Home, "/projects/:slug" = Dedicated Complex Page)
   if (viewMode === "site") {
-    if (publicErr) return <div className="loading-box">Ошибка загрузки сайта: {publicErr}</div>;
-    if (!publicData) return <div className="loading-box">Загрузка сайта ЖК...</div>;
+    if (!publicSlug) {
+      return (
+        <>
+          <DeveloperHome projects={publicProjects} onOpenProject={openPublicProject} />
+          {toast && <div className="toast-pill">{toast}</div>}
+        </>
+      );
+    }
+    if (publicErr) return <div className="loading-box">Ошибка загрузки объекта: {publicErr}</div>;
+    if (!publicData) return <div className="loading-box">Загрузка страницы объекта...</div>;
     return (
       <>
         <DeveloperSite
           key={publicData.project.id}
           data={publicData}
-          projects={publicProjects}
-          onSelectProjectSlug={(slug) => {
-            setPublicSlug(slug);
-            const url = new URL(window.location.href);
-            url.searchParams.set("project", slug);
-            window.history.replaceState({}, "", url.toString());
-          }}
+          onBackToHome={goToDeveloperHome}
           onDataChange={setPublicData}
           notify={notify}
         />
@@ -496,7 +536,7 @@ export const App: React.FC = () => {
                   </span>
                 </div>
                 <a
-                  href={`/?project=${openedProject.slug}`}
+                  href={`/projects/${openedProject.slug}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mini-btn"

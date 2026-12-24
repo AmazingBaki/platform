@@ -176,6 +176,7 @@ export interface PublicProjectSummary {
   delivery_date: string;
   floors_count: number;
   accent_color: string;
+  facade_url?: string;
   free_count: number;
   total_units: number;
   min_price: number;

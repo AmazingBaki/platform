@@ -202,6 +202,10 @@ const server = http.createServer(async (req, res) => {
       await releaseExpiredReservations();
       const { rows } = await pool.query(`
         SELECT p.id, p.slug, p.name, p.address, p.delivery_date, p.floors_count, p.accent_color,
+               COALESCE(
+                 (SELECT a.image_url FROM artboards a WHERE a.project_id = p.id AND a.kind = 'masterplan' ORDER BY a.sort_order ASC LIMIT 1),
+                 '/facade.jpg'
+               ) AS facade_url,
                COUNT(u.id) FILTER (WHERE u.status = 'available')::int AS free_count,
                COUNT(u.id)::int AS total_units,
                COALESCE(MIN(u.price) FILTER (WHERE u.status = 'available'), MIN(u.price), 0)::double precision AS min_price

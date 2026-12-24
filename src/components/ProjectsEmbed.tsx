@@ -208,7 +208,7 @@ export const ProjectsEmbed: React.FC<Props> = ({
                         Фасад и этажи
                       </button>
                       <span className="wp-sep">|</span>
-                      <a href={`/?project=${proj.slug}`} target="_blank" rel="noopener noreferrer" className="wp-link">
+                      <a href={`/projects/${proj.slug}`} target="_blank" rel="noopener noreferrer" className="wp-link">
                         Сайт
                       </a>
                       <span className="wp-sep">|</span>
