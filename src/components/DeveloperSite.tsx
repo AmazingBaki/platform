@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUpRight, Building2, Clock, Heart, List, MapPin, Phone, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, Building2, Clock, Heart, MapPin, Phone, Rows2, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
@@ -72,6 +72,10 @@ export const DeveloperSite: React.FC<Props> = ({
     }
   });
   const openedViaShareLink = Boolean(new URLSearchParams(window.location.search).get("shortlist"));
+
+  useEffect(() => {
+    document.title = `${project.name} — Официальный сайт застройщика`;
+  }, [project.name]);
 
   useEffect(() => {
     try {
@@ -224,27 +228,48 @@ export const DeveloperSite: React.FC<Props> = ({
               </p>
             </div>
 
-            <div className="est-curr-toggle" role="tablist" aria-label="Вид выбора квартир">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectorView === "facade"}
-                className={selectorView === "facade" ? "active" : ""}
-                onClick={() => setSelectorView("facade")}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-              >
-                <Building2 size={14} /> Вид на фасаде
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectorView === "table"}
-                className={selectorView === "table" ? "active" : ""}
-                onClick={() => setSelectorView("table")}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-              >
-                <List size={14} /> Табличный вид ({freeUnits.length})
-              </button>
+            <div className="selector-head-controls">
+              {selectorView === "table" && (
+                <label className="selector-sort-wrap">
+                  <span>Сортировка</span>
+                  <select
+                    className="selector-sort-pill"
+                    aria-label="Сортировка квартир"
+                    value={catSort}
+                    onChange={(e) => setCatSort(e.target.value as typeof catSort)}
+                  >
+                    <option value="price_asc">Сначала дешевле</option>
+                    <option value="price_desc">Сначала дороже</option>
+                    <option value="area_desc">По площади</option>
+                    <option value="floor_asc">По этажу</option>
+                  </select>
+                </label>
+              )}
+
+              <div className="view-icon-pill" role="tablist" aria-label="Вид выбора квартир">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectorView === "facade"}
+                  aria-label="Вид на фасаде"
+                  title="Вид на фасаде"
+                  className={selectorView === "facade" ? "active" : ""}
+                  onClick={() => setSelectorView("facade")}
+                >
+                  <Building2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectorView === "table"}
+                  aria-label="Табличный вид"
+                  title={`Табличный вид (${freeUnits.length})`}
+                  className={selectorView === "table" ? "active" : ""}
+                  onClick={() => setSelectorView("table")}
+                >
+                  <Rows2 size={15} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -277,10 +302,10 @@ export const DeveloperSite: React.FC<Props> = ({
                 ))}
               </div>
 
-              <div className="lux-cat-selects">
-                {buildings.length > 1 && (
+              {buildings.length > 1 && (
+                <div className="lux-cat-selects">
                   <select
-                    className="lux-sort-select"
+                    className="selector-sort-pill"
                     aria-label="Корпус"
                     value={catBuilding}
                     onChange={(e) => {
@@ -293,20 +318,8 @@ export const DeveloperSite: React.FC<Props> = ({
                       <option key={b} value={b}>{b}</option>
                     ))}
                   </select>
-                )}
-
-                <select
-                  className="lux-sort-select"
-                  aria-label="Сортировка квартир"
-                  value={catSort}
-                  onChange={(e) => setCatSort(e.target.value as typeof catSort)}
-                >
-                  <option value="price_asc">Сначала дешевле</option>
-                  <option value="price_desc">Сначала дороже</option>
-                  <option value="area_desc">По площади</option>
-                  <option value="floor_asc">По этажу</option>
-                </select>
-              </div>
+                </div>
+              )}
             </div>
 
           <div className="dev-table-wrap">
