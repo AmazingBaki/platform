@@ -113,7 +113,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
   const [hoveredFloorNum, setHoveredFloorNum] = useState<number | null>(null);
   const [hoveredUnitId, setHoveredUnitId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
-  const [unitTab, setUnitTab] = useState<"cad" | "rooms">("cad");
+  const [unitTab, setUnitTab] = useState<"3d" | "cad" | "rooms">("3d");
   const [showBookingModal, setShowBookingModal] = useState(false);
 
   const [clientName, setClientName] = useState("");
@@ -267,9 +267,9 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
 
         <div className="o2-floor-body">
           <div className="o2-floor-canvas-area">
-            <div className="o2-blueprint-frame">
+            <div className="o2-blueprint-frame" style={{ aspectRatio: `${activeFloor.width} / ${activeFloor.height}` }}>
               <img src={activeFloor.image_url} alt={activeFloor.name} className="o2-blueprint-img" draggable={false} />
-              <svg viewBox="0 0 1000 640" preserveAspectRatio="none" className="o2-blueprint-svg">
+              <svg viewBox={`0 0 ${activeFloor.width} ${activeFloor.height}`} preserveAspectRatio="none" className="o2-blueprint-svg">
                 {floorShapes.map((s) => {
                   const u = s.unit_id ? unitMap.get(s.unit_id) : null;
                   if (!u) return null;
@@ -289,16 +289,27 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
                       onClick={() => {
                         if (isSold) return;
                         setSelectedUnitId(u.id);
-                        setUnitTab("cad");
+                        setUnitTab("3d");
                         setStep("unit");
                       }}
                     >
                       <polygon points={polyStr} />
-                      <circle cx={cx} cy={cy} r={19} fill={badgeColor} stroke="#FFFFFF" strokeWidth="2.5" />
-                      <text x={cx} y={cy + 5} textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="700" pointerEvents="none">
+                      <circle cx={cx} cy={cy - 4} r={19} fill={badgeColor} stroke="#FFFFFF" strokeWidth="2.5" />
+                      <text x={cx} y={cy + 1} textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="700" pointerEvents="none">
                         {u.rooms}
                       </text>
-                      <text x={cx} y={cy + 36} textAnchor="middle" fill="#374151" fontSize="12" fontWeight="600" pointerEvents="none">
+                      <rect
+                        x={cx - 58}
+                        y={cy + 20}
+                        width={116}
+                        height={22}
+                        rx={11}
+                        fill="rgba(255, 255, 255, 0.94)"
+                        stroke="rgba(17, 24, 39, 0.14)"
+                        strokeWidth="1"
+                        pointerEvents="none"
+                      />
+                      <text x={cx} y={cy + 35} textAnchor="middle" fill="#14161A" fontSize="11.5" fontWeight="600" pointerEvents="none">
                         {u.code} · {u.area} м²
                       </text>
                     </g>
@@ -342,6 +353,9 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
           </button>
 
           <div className="o2-unit-tabs">
+            <button type="button" className={`o2-utab ${unitTab === "3d" ? "active" : ""}`} onClick={() => setUnitTab("3d")}>
+              3D Рендер
+            </button>
             <button type="button" className={`o2-utab ${unitTab === "cad" ? "active" : ""}`} onClick={() => setUnitTab("cad")}>
               2D Планировка
             </button>
@@ -356,7 +370,9 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
         <div className="o2-unit-body">
           <div className="o2-unit-visual-col">
             <div className="o2-unit-stage">
-              {unitTab === "cad" ? (
+              {unitTab === "3d" ? (
+                <img src="/unit-3d.jpg" alt={`3D планировка квартиры ${selectedUnit.code}`} className="unit-3d-img" />
+              ) : unitTab === "cad" ? (
                 <IndividualUnitBlueprint unit={selectedUnit} />
               ) : (
                 <div className="o2-explication">

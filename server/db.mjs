@@ -14,41 +14,7 @@ export function hashPassword(pw) {
   return crypto.createHash("sha256").update(`pf_salt_2026:${pw}`).digest("hex");
 }
 
-function svgDataUrl(svg) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-export const LIGHT_FLOORPLAN_SVG = svgDataUrl(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" fill="none">
-  <rect width="1000" height="640" fill="#FFFFFF"/>
-  <rect x="70" y="64" width="860" height="512" fill="#FAFAFA" stroke="#1E2024" stroke-width="6"/>
-  <rect x="110" y="34" width="170" height="30" fill="#F4F4F2" stroke="#9CA3AF" stroke-width="1.5"/>
-  <rect x="720" y="34" width="170" height="30" fill="#F4F4F2" stroke="#9CA3AF" stroke-width="1.5"/>
-  <rect x="110" y="576" width="190" height="30" fill="#F4F4F2" stroke="#9CA3AF" stroke-width="1.5"/>
-  <rect x="700" y="576" width="190" height="30" fill="#F4F4F2" stroke="#9CA3AF" stroke-width="1.5"/>
-  <rect x="424" y="232" width="152" height="176" fill="#F2F2EF" stroke="#1E2024" stroke-width="3"/>
-  <rect x="444" y="252" width="48" height="56" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
-  <line x1="444" y1="252" x2="492" y2="308" stroke="#9CA3AF" stroke-width="1"/>
-  <line x1="492" y1="252" x2="444" y2="308" stroke="#9CA3AF" stroke-width="1"/>
-  <g stroke="#9CA3AF" stroke-width="1.2">
-    <line x1="506" y1="252" x2="556" y2="252"/><line x1="506" y1="264" x2="556" y2="264"/>
-    <line x1="506" y1="276" x2="556" y2="276"/><line x1="506" y1="288" x2="556" y2="288"/>
-    <line x1="506" y1="300" x2="556" y2="300"/><line x1="506" y1="312" x2="556" y2="312"/>
-  </g>
-  <text x="500" y="352" text-anchor="middle" fill="#6B7280" font-family="sans-serif" font-size="11" font-weight="600">ЛИФТ · ХОЛЛ</text>
-  <text x="500" y="370" text-anchor="middle" fill="#9CA3AF" font-family="sans-serif" font-size="10">Подъезд 1</text>
-  <line x1="70" y1="320" x2="424" y2="320" stroke="#1E2024" stroke-width="5"/>
-  <line x1="576" y1="320" x2="930" y2="320" stroke="#1E2024" stroke-width="5"/>
-  <line x1="500" y1="64" x2="500" y2="232" stroke="#1E2024" stroke-width="5"/>
-  <line x1="500" y1="408" x2="500" y2="576" stroke="#1E2024" stroke-width="5"/>
-  <g stroke="#9CA3AF" stroke-width="1.6">
-    <line x1="256" y1="64" x2="256" y2="240"/><line x1="256" y1="240" x2="424" y2="240"/>
-    <line x1="736" y1="64" x2="736" y2="240"/><line x1="576" y1="240" x2="736" y2="240"/>
-    <line x1="276" y1="320" x2="276" y2="576"/><line x1="276" y1="430" x2="424" y2="430"/>
-    <line x1="714" y1="320" x2="714" y2="576"/><line x1="576" y1="430" x2="714" y2="430"/>
-  </g>
-</svg>
-`);
+export const LIGHT_FLOORPLAN_SVG = "/floorplan.jpg";
 
 export function initSchema() {
   db.exec(`
@@ -163,7 +129,7 @@ export function initSchema() {
   );
   insArt.run("art-facade", "proj-alatoo", "Фасад ЖК «Ала-Тоо»", "masterplan", 0, "/facade.jpg", 1000, 562, 0);
   for (let fl = 2; fl <= 6; fl++) {
-    insArt.run(`art-f${fl}`, "proj-alatoo", `Этаж ${fl}`, "floor", fl, LIGHT_FLOORPLAN_SVG, 1000, 640, fl);
+    insArt.run(`art-f${fl}`, "proj-alatoo", `Этаж ${fl}`, "floor", fl, LIGHT_FLOORPLAN_SVG, 1000, 562, fl);
   }
 
   // Seed 20 Apartments
@@ -212,10 +178,10 @@ export function initSchema() {
   });
 
   const roomPolys = [
-    ["01", [[74, 68], [496, 68], [496, 228], [420, 228], [420, 316], [74, 316]]],
-    ["02", [[504, 68], [926, 68], [926, 316], [580, 316], [580, 228], [504, 228]]],
-    ["03", [[74, 324], [420, 324], [420, 412], [496, 412], [496, 572], [74, 572]]],
-    ["04", [[580, 324], [926, 324], [926, 572], [504, 572], [504, 412], [580, 412]]],
+    ["01", [[204, 96], [405, 96], [405, 280], [204, 280]]],
+    ["02", [[545, 96], [872, 96], [872, 280], [545, 280]]],
+    ["03", [[204, 284], [405, 284], [405, 326], [582, 326], [582, 476], [204, 476]]],
+    ["04", [[582, 284], [872, 284], [872, 476], [582, 476]]],
   ];
   for (let fl = 2; fl <= 6; fl++) {
     roomPolys.forEach(([suf, pts]) => {

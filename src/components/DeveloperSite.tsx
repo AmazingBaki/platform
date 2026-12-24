@@ -146,15 +146,9 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
                   </span>
                 </div>
 
-                {/* Minimalist CAD mini-preview */}
+                {/* Photorealistic 3D apartment thumbnail */}
                 <div className="lac-plan-box">
-                  <svg viewBox="0 0 220 120" width="100%" height="110" fill="none">
-                    <rect x="18" y="14" width="184" height="92" fill="#FAF9F6" stroke="#181A1F" strokeWidth="2.4" />
-                    <line x1="112" y1="14" x2="112" y2="76" stroke="#181A1F" strokeWidth="1.5" />
-                    <line x1="18" y1="76" x2="152" y2="76" stroke="#181A1F" strokeWidth="1.5" />
-                    {u.rooms >= 2 && <line x1="152" y1="14" x2="152" y2="106" stroke="#9CA3AF" strokeWidth="1.2" />}
-                    <text x="64" y="48" textAnchor="middle" fill="#6B7280" fontSize="9.5" fontFamily="monospace">{u.rooms}К · {u.area} м²</text>
-                  </svg>
+                  <img src="/unit-3d.jpg" alt={`Планировка ${u.code}`} className="lac-3d-thumb" />
                 </div>
 
                 <div className="lac-specs mono">
@@ -259,29 +253,34 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
         </div>
       </section>
 
-      {/* EDITORIAL ARCHITECTURE NUMBERS (NO GENERIC ICON CARDS!) */}
+      {/* EDITORIAL ARCHITECTURE LOOKBOOK WITH REAL INTERIOR PHOTOGRAPHY */}
       <section id="architecture" className="lux-sec alt">
         <div className="site-wrap">
-          <div className="lux-sec-head">
-            <span className="lux-label">Архитектура и материалы</span>
-            <h2>Дом, который красиво стареет</h2>
-          </div>
+          <div className="lux-editorial-grid">
+            <div className="lux-ed-photo">
+              <img src="/interior.jpg" alt="Интерьер квартиры с панорамными окнами" />
+            </div>
+            <div className="lux-ed-copy">
+              <span className="lux-label">Архитектура и интерьеры</span>
+              <h2>Дом, который красиво стареет</h2>
+              <p className="lux-sec-desc" style={{ marginBottom: 28 }}>
+                Натуральный травертин, панорамный алюминиевый профиль и светлые пропорции комнат — каждая деталь рассчитана на десятилетия.
+              </p>
 
-          <div className="lux-arch-strip">
-            <div className="lux-arch-col">
-              <strong className="lux-big-num">100%</strong>
-              <h3>Натуральный травертин</h3>
-              <p>Вентилируемый фасад из отборного кыргызского травертина и анодированного бронзового профиля.</p>
-            </div>
-            <div className="lux-arch-col">
-              <strong className="lux-big-num">3.10 м</strong>
-              <h3>Панорамные потолки</h3>
-              <p>Увеличенные оконные проёмы и тёплый алюминиевый профиль наполняют комнаты естественным светом.</p>
-            </div>
-            <div className="lux-arch-col">
-              <strong className="lux-big-num">0</strong>
-              <h3>Машин во дворе</h3>
-              <p>Приватный двор-парк с взрослыми деревьями, а автомобили спускаются сразу в подземный паркинг.</p>
+              <div className="lux-ed-specs">
+                <div>
+                  <strong className="lux-big-num">100%</strong>
+                  <span>Натуральный травертин и бронза</span>
+                </div>
+                <div>
+                  <strong className="lux-big-num">3.10 м</strong>
+                  <span>Высота потолков и панорамный свет</span>
+                </div>
+                <div>
+                  <strong className="lux-big-num">0</strong>
+                  <span>Машин во внутреннем дворе-парке</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
