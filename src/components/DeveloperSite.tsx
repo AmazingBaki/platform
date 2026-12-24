@@ -89,10 +89,16 @@ export const DeveloperSite: React.FC<Props> = ({
     notify("Квартира добавлена в подборку сравнения");
   }
 
-  // Full Estimate Calculator state
+  // Slide-Over Estimate Drawer state
+  const [estimateDrawerOpen, setEstimateDrawerOpen] = useState(false);
   const [estimateUnitId, setEstimateUnitId] = useState<string>(freeUnits[0]?.id || units[0]?.id || "");
   const selectedEstimateUnit: Unit | undefined =
     units.find((u) => u.id === estimateUnitId) || freeUnits[0] || units[0];
+
+  function openEstimateFor(unit: Unit) {
+    setEstimateUnitId(unit.id);
+    setEstimateDrawerOpen(true);
+  }
 
   const [pendingEstimate, setPendingEstimate] = useState<EstimateSummary | null>(null);
   const [leadName, setLeadName] = useState("");
@@ -147,7 +153,13 @@ export const DeveloperSite: React.FC<Props> = ({
           <nav className="lux-links" aria-label="Навигация">
             <a href="#selector">Выбор на фасаде</a>
             <a href="#catalog">Планировки</a>
-            <a href="#calculator">Расчёт сметы</a>
+            <button
+              type="button"
+              className="lux-nav-link-btn"
+              onClick={() => setEstimateDrawerOpen(true)}
+            >
+              Смета
+            </button>
             <a href="#architecture">Архитектура</a>
             <a href="#location">Локация</a>
           </nav>
@@ -240,50 +252,41 @@ export const DeveloperSite: React.FC<Props> = ({
                       setVisibleCount(10);
                     }}
                   >
-                    {r === 0 ? `Все (${freeUnits.length})` : `${r}-комнатные`}
+                    {r === 0 ? `Все (${freeUnits.length})` : `${r}К`}
                   </button>
                 ))}
               </div>
 
-              {buildings.length > 1 && (
-                <div className="lux-cat-filters">
-                  <button
-                    type="button"
-                    className={`lux-fbtn ${catBuilding === "all" ? "active" : ""}`}
-                    onClick={() => {
-                      setCatBuilding("all");
+              <div className="lux-cat-selects">
+                {buildings.length > 1 && (
+                  <select
+                    className="lux-sort-select"
+                    aria-label="Корпус"
+                    value={catBuilding}
+                    onChange={(e) => {
+                      setCatBuilding(e.target.value);
                       setVisibleCount(10);
                     }}
                   >
-                    Все блоки
-                  </button>
-                  {buildings.map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      className={`lux-fbtn ${catBuilding === b ? "active" : ""}`}
-                      onClick={() => {
-                        setCatBuilding(b);
-                        setVisibleCount(10);
-                      }}
-                    >
-                      {b}
-                    </button>
-                  ))}
-                </div>
-              )}
+                    <option value="all">Все блоки</option>
+                    {buildings.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                )}
 
-              <select
-                className="lux-sort-select"
-                aria-label="Сортировка квартир"
-                value={catSort}
-                onChange={(e) => setCatSort(e.target.value as typeof catSort)}
-              >
-                <option value="price_asc">Сначала дешевле</option>
-                <option value="price_desc">Сначала дороже</option>
-                <option value="area_desc">По площади (больше)</option>
-                <option value="floor_asc">По этажу (снизу вверх)</option>
-              </select>
+                <select
+                  className="lux-sort-select"
+                  aria-label="Сортировка квартир"
+                  value={catSort}
+                  onChange={(e) => setCatSort(e.target.value as typeof catSort)}
+                >
+                  <option value="price_asc">Сначала дешевле</option>
+                  <option value="price_desc">Сначала дороже</option>
+                  <option value="area_desc">По площади</option>
+                  <option value="floor_asc">По этажу</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -331,13 +334,13 @@ export const DeveloperSite: React.FC<Props> = ({
                           >
                             <Heart size={14} fill={isSaved ? "currentColor" : "none"} />
                           </button>
-                          <a
-                            href="#calculator"
+                          <button
+                            type="button"
                             className="dct-est-btn"
-                            onClick={() => setEstimateUnitId(u.id)}
+                            onClick={() => openEstimateFor(u)}
                           >
                             Смета <ArrowUpRight size={13} />
-                          </a>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -362,29 +365,41 @@ export const DeveloperSite: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* FULL ESTIMATE & RENOVATION CALCULATOR */}
-      <section id="calculator" className="lux-sec alt">
-        <div className="site-wrap">
-          <div className="lux-sec-head split">
-            <div>
-              <h2>{cms.calc_title}</h2>
+      {/* SLIDE-OVER ESTIMATE DRAWER (REPLACES HEAVY INLINE CALCULATOR SECTION) */}
+      {estimateDrawerOpen && selectedEstimateUnit && (
+        <div className="est-drawer-bg" onClick={() => setEstimateDrawerOpen(false)}>
+          <div className="est-drawer-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="est-drawer-head">
+              <div>
+                <span className="o2-m-sub">{project.name}</span>
+                <h2>{cms.calc_title}</h2>
+              </div>
+              <button
+                type="button"
+                className="o2-modal-close static"
+                onClick={() => setEstimateDrawerOpen(false)}
+                aria-label="Закрыть"
+              >
+                <X size={18} />
+              </button>
             </div>
-            <p className="lux-sec-desc">
-              {cms.calc_desc}
-            </p>
-          </div>
 
-          {selectedEstimateUnit && (
-            <EstimateCalculator
-              project={project}
-              units={freeUnits.length ? freeUnits : units}
-              selectedUnit={selectedEstimateUnit}
-              onSelectUnit={(u) => setEstimateUnitId(u.id)}
-              onAttachToLead={(summary) => setPendingEstimate(summary)}
-            />
-          )}
+            <div className="est-drawer-body">
+              <EstimateCalculator
+                project={project}
+                units={freeUnits.length ? freeUnits : units}
+                selectedUnit={selectedEstimateUnit}
+                onSelectUnit={(u) => setEstimateUnitId(u.id)}
+                compact
+                onAttachToLead={(summary) => {
+                  setEstimateDrawerOpen(false);
+                  setPendingEstimate(summary);
+                }}
+              />
+            </div>
+          </div>
         </div>
-      </section>
+      )}
 
       {pendingEstimate && (
         <div className="o2-modal-bg" onClick={() => setPendingEstimate(null)}>
@@ -467,7 +482,7 @@ export const DeveloperSite: React.FC<Props> = ({
         shortlistIds={shortlistIds}
         onToggleUnit={toggleShortlist}
         onClear={() => setShortlistIds([])}
-        onSelectForEstimate={(u) => setEstimateUnitId(u.id)}
+        onSelectForEstimate={(u) => openEstimateFor(u)}
         notify={notify}
         initialOpen={openedViaShareLink}
       />

@@ -210,7 +210,7 @@ export function EstimateCalculator({
     <div className={`est-wrap ${compact ? "compact" : ""}`}>
       <div className="est-left">
         <div className="est-top-bar">
-          {!compact && units && units.length > 0 && onSelectUnit ? (
+          {units && units.length > 0 && onSelectUnit ? (
             <label className="est-unit-select">
               <span>Квартира для расчёта</span>
               <select
