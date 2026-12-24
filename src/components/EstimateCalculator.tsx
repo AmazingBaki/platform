@@ -368,7 +368,7 @@ export function EstimateCalculator({
 
       <div className="est-receipt">
         <div className="crc-top">
-          <Calculator size={17} color="#B89352" />
+          <Calculator size={17} className="est-receipt-icon" />
           <span>Постатейная смета · Кв. {selectedUnit.code}</span>
         </div>
 
@@ -411,14 +411,14 @@ export function EstimateCalculator({
           {calc.monthlyUsd > 0 ? (
             <div>
               <span>Ежемесячный платёж</span>
-              <strong className="mono" style={{ color: "#1B5E43" }}>
+              <strong className="mono est-accent-val">
                 {fmt(calc.monthlyUsd)} / мес
               </strong>
             </div>
           ) : (
             <div>
               <span>Выгода при 100% оплате</span>
-              <strong className="mono" style={{ color: "#1B5E43" }}>
+              <strong className="mono est-accent-val">
                 {fmt(calc.discount)}
               </strong>
             </div>

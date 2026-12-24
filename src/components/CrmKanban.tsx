@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Plus, Phone, ArrowRight, Trash2, X, Search } from "lucide-react";
 import { api } from "../api";
 import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Deal, type DealStage } from "../types";
@@ -27,6 +27,15 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
   const [source, setSource] = useState("Telegram");
   const [notes, setNotes] = useState("");
 
+  useEffect(() => {
+    setActiveDeal(null);
+    setDragId(null);
+    setQuery("");
+    setSourceFilter("all");
+    setShowNew(false);
+    setUnitId("");
+  }, [projectId]);
+
   const unitMap = new Map(projUnits.map((u) => [u.id, u]));
 
   const filteredDeals = projDeals.filter((d) => {
@@ -43,56 +52,72 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
 
   async function moveDeal(deal: Deal, stage: DealStage) {
     if (deal.stage === stage) return;
-    const res = await api.updateDeal(deal.id, { stage });
-    onStateChange(res);
-    const label = DEAL_STAGES.find((s) => s.key === stage)?.label || stage;
-    notify(`Сделка «${deal.client_name}» → ${label}`);
+    try {
+      const res = await api.updateDeal(deal.id, { stage });
+      onStateChange(res);
+      const label = DEAL_STAGES.find((s) => s.key === stage)?.label || stage;
+      notify(`Сделка «${deal.client_name}» → ${label}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось переместить сделку");
+    }
   }
 
   async function saveDrawer(e: React.FormEvent) {
     e.preventDefault();
     if (!activeDeal) return;
-    const res = await api.updateDeal(activeDeal.id, {
-      client_name: activeDeal.client_name,
-      phone: activeDeal.phone,
-      budget: activeDeal.budget,
-      manager: activeDeal.manager,
-      stage: activeDeal.stage,
-      notes: activeDeal.notes,
-    });
-    onStateChange(res);
-    setActiveDeal(null);
-    notify("Карточка сделки обновлена");
+    try {
+      const res = await api.updateDeal(activeDeal.id, {
+        client_name: activeDeal.client_name,
+        phone: activeDeal.phone,
+        budget: activeDeal.budget,
+        manager: activeDeal.manager,
+        stage: activeDeal.stage,
+        notes: activeDeal.notes,
+      });
+      onStateChange(res);
+      setActiveDeal(null);
+      notify("Карточка сделки обновлена");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось обновить сделку");
+    }
   }
 
   async function removeDeal(deal: Deal) {
-    const res = await api.deleteDeal(deal.id);
-    onStateChange(res);
-    if (activeDeal?.id === deal.id) setActiveDeal(null);
-    notify("Сделка удалена");
+    try {
+      const res = await api.deleteDeal(deal.id);
+      onStateChange(res);
+      if (activeDeal?.id === deal.id) setActiveDeal(null);
+      notify("Сделка удалена");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось удалить сделку");
+    }
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!clientName.trim()) return;
     const unit = unitId ? unitMap.get(unitId) : null;
-    const res = await api.createDeal({
-      project_id: projectId,
-      client_name: clientName.trim(),
-      phone: phone.trim(),
-      unit_id: unitId || null,
-      budget: unit ? unit.price : 75000,
-      source,
-      notes: notes.trim(),
-      stage: "new",
-    });
-    onStateChange(res);
-    setShowNew(false);
-    setClientName("");
-    setPhone("");
-    setUnitId("");
-    setNotes("");
-    notify("Новая сделка добавлена в воронку");
+    try {
+      const res = await api.createDeal({
+        project_id: projectId,
+        client_name: clientName.trim(),
+        phone: phone.trim(),
+        unit_id: unitId || null,
+        budget: unit ? unit.price : 75000,
+        source,
+        notes: notes.trim(),
+        stage: "new",
+      });
+      onStateChange(res);
+      setShowNew(false);
+      setClientName("");
+      setPhone("");
+      setUnitId("");
+      setNotes("");
+      notify("Новая сделка добавлена в воронку");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось создать сделку");
+    }
   }
 
   return (

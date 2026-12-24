@@ -46,29 +46,37 @@ export const App: React.FC = () => {
 
   // Load public site / embed project
   useEffect(() => {
+    if (!embedSlug && viewMode !== "site") return;
     const slug = embedSlug || "alatoo";
+    setPublicErr(null);
     api
       .getPublicProject(slug)
       .then(setPublicData)
       .catch((e) => setPublicErr(e.message || "Объект не найден"));
   }, [embedSlug, viewMode]);
 
-  // Check CRM session when entering admin
+  // Check CRM session on mount and refresh CRM state when entering admin
   useEffect(() => {
     if (embedSlug) return;
     if (!getStoredToken()) {
       setAuthChecked(true);
       return;
     }
+    if (viewMode !== "admin" && authChecked) return;
     api
       .getState()
       .then((res) => {
         setState(res);
-        setActiveProjectId(res.projects[0]?.id || "");
+        setActiveProjectId((prev) =>
+          prev && res.projects.some((p) => p.id === prev) ? prev : res.projects[0]?.id || ""
+        );
       })
-      .catch(() => setStoredToken(null))
+      .catch(() => {
+        setStoredToken(null);
+        setState(null);
+      })
       .finally(() => setAuthChecked(true));
-  }, [embedSlug]);
+  }, [embedSlug, viewMode]);
 
   // 1. PURE STANDALONE EMBED WIDGET (/?embed=<slug> — for ANY external website!)
   if (embedSlug) {

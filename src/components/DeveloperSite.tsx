@@ -55,6 +55,8 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
       setLeadPhone("");
       setLeadEmail("");
       notify(`Смета по кв. ${pendingEstimate.unit.code} отправлена в отдел продаж!`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось отправить смету");
     } finally {
       setLeadSending(false);
     }
@@ -94,9 +96,7 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
           <div className="lux-hero-bottom">
             <div className="lux-hero-left">
               <p className="lux-kicker">{project.address} · Сдача {project.delivery_date}</p>
-              <h1>
-                Клубный дом из <em>натурального травертина</em>
-              </h1>
+              <h1>Клубный дом из натурального травертина</h1>
               <p className="lux-lead">
                 Шесть этажей тишины, панорамное остекление и закрытый двор-парк. Планировки от {minArea} до {maxArea} м² с живыми статусами напрямую из отдела продаж.
               </p>
@@ -131,7 +131,6 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
-              <span className="lux-label">Интерактивный выбор</span>
               <h2>Выберите этаж, квартиру и планировку</h2>
             </div>
             <p className="lux-sec-desc">
@@ -150,7 +149,6 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
-              <span className="lux-label">Свободные квартиры</span>
               <h2>Актуальные предложения</h2>
             </div>
 
@@ -210,9 +208,8 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
       {/* FULL ESTIMATE & RENOVATION CALCULATOR */}
       <section id="calculator" className="lux-sec">
         <div className="site-wrap">
-          <div className="lux-sec-head" style={{ marginBottom: 28 }}>
+          <div className="lux-sec-head split">
             <div>
-              <span className="lux-label">Онлайн-смета под ключ</span>
               <h2>Рассчитайте полную смету покупки и ремонта</h2>
             </div>
             <p className="lux-sec-desc">
@@ -264,7 +261,6 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               <img src="/interior.jpg" alt="Интерьер квартиры с панорамными окнами" />
             </div>
             <div className="lux-ed-copy">
-              <span className="lux-label">Архитектура и интерьеры</span>
               <h2>Дом, который красиво стареет</h2>
               <p className="lux-sec-desc" style={{ marginBottom: 28 }}>
                 Натуральный травертин, панорамный алюминиевый профиль и светлые пропорции комнат — каждая деталь рассчитана на десятилетия.

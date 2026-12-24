@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowLeft, Calculator, X } from "lucide-react";
+import { ArrowLeft, Calculator, Compass, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
@@ -157,6 +157,8 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
       setPhone("");
       setEmail("");
       notify(`Заявка по кв. ${selectedUnit.code} принята!`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось отправить заявку");
     } finally {
       setSubmitting(false);
     }
@@ -172,7 +174,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
 
         <div className="o2-facade-top">
           <div className="o2-project-badge">{project.name}</div>
-          <p className="o2-facade-hint">Наведите мышкой и нажмите на выбранный этаж</p>
+          <p className="o2-facade-hint">Выберите этаж на фасаде или в списке ниже</p>
           <div />
         </div>
 
@@ -221,11 +223,41 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
         </div>
 
         <div className="o2-facade-foot">
-          <span>Этажей: {project.floors_count}</span>
-          <span>·</span>
-          <span>Сдача: {project.delivery_date}</span>
-          <span>·</span>
-          <span>Свободно квартир: {data.units.filter((u) => u.status === "available").length}</span>
+          <div className="o2-facade-meta">
+            <span>Этажей: {project.floors_count}</span>
+            <span>·</span>
+            <span>Сдача: {project.delivery_date}</span>
+            <span>·</span>
+            <span>Свободно квартир: {data.units.filter((u) => u.status === "available").length}</span>
+          </div>
+          {floorArtboards.length > 0 && (
+            <div className="o2-facade-floors" role="group" aria-label="Выбор этажа">
+              <span className="o2-ff-bar-label">Этажи:</span>
+              {floorArtboards.map((fl) => {
+                const freeCount = getFreeCountForFloor(fl.floor_number);
+                const isHot = hoveredFloorNum === fl.floor_number;
+                return (
+                  <button
+                    key={fl.id}
+                    type="button"
+                    className={`o2-facade-floor-btn ${isHot ? "hot" : ""}`}
+                    onMouseEnter={() => setHoveredFloorNum(fl.floor_number)}
+                    onMouseLeave={() => setHoveredFloorNum(null)}
+                    onFocus={() => setHoveredFloorNum(fl.floor_number)}
+                    onBlur={() => setHoveredFloorNum(null)}
+                    onClick={() => {
+                      setActiveFloorId(fl.id);
+                      setHoveredFloorNum(null);
+                      setStep("floor");
+                    }}
+                  >
+                    <span>{fl.floor_number} эт.</span>
+                    <small className="mono">{freeCount}</small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -465,7 +497,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
                 setShowBookingModal(true);
               }}
             >
-              Оставить заявку →
+              Оставить заявку
             </button>
           </aside>
         </div>

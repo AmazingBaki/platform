@@ -44,10 +44,12 @@ export const ProjectsEmbed: React.FC<Props> = ({
   async function copyText(key: string, text: string) {
     try {
       await navigator.clipboard.writeText(text);
-    } catch {}
-    setCopiedKey(key);
-    notify("Код скопирован в буфер");
-    setTimeout(() => setCopiedKey(null), 1800);
+      setCopiedKey(key);
+      notify("Код скопирован в буфер");
+      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
+    } catch (err) {
+      notify(err instanceof Error ? `Не удалось скопировать: ${err.message}` : "Не удалось скопировать в буфер обмена");
+    }
   }
 
   function handleFacadeFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -61,22 +63,27 @@ export const ProjectsEmbed: React.FC<Props> = ({
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    const res = await api.createProject({
-      name: name.trim(),
-      slug: slug.trim() || undefined,
-      address: address.trim() || "Бишкек",
-      delivery_date: delivery.trim() || "IV кв. 2027",
-      floors_count: floors,
-      facade_url: facadeUrl || undefined,
-    });
-    onStateChange(res);
-    onSelectProject(res.id);
-    setShowNew(false);
-    setName("");
-    setSlug("");
-    setAddress("");
-    setFacadeUrl("");
-    notify(`ЖК «${name}» создан! Можно рисовать этажи и вставлять на сайт.`);
+    try {
+      const createdName = name.trim();
+      const res = await api.createProject({
+        name: createdName,
+        slug: slug.trim() || undefined,
+        address: address.trim() || "Бишкек",
+        delivery_date: delivery.trim() || "IV кв. 2027",
+        floors_count: floors,
+        facade_url: facadeUrl || undefined,
+      });
+      onStateChange(res);
+      onSelectProject(res.id);
+      setShowNew(false);
+      setName("");
+      setSlug("");
+      setAddress("");
+      setFacadeUrl("");
+      notify(`ЖК «${createdName}» создан! Можно рисовать этажи и вставлять на сайт.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось создать проект");
+    }
   }
 
   async function handleDelete(id: string) {
@@ -84,10 +91,14 @@ export const ProjectsEmbed: React.FC<Props> = ({
       notify("Должен остаться хотя бы один проект");
       return;
     }
-    const res = await api.deleteProject(id);
-    onStateChange(res);
-    if (res.projects[0]) onSelectProject(res.projects[0].id);
-    notify("Проект удалён");
+    try {
+      const res = await api.deleteProject(id);
+      onStateChange(res);
+      if (res.projects[0]) onSelectProject(res.projects[0].id);
+      notify("Проект удалён");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось удалить проект");
+    }
   }
 
   return (

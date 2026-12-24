@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   MousePointer2,
   Pentagon,
@@ -37,11 +37,62 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
   const [localPts, setLocalPts] = useState<[number, number][] | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const debounceRef = useRef<number | null>(null);
+  const pendingPatchRef = useRef<{ shapeId: string; patch: Partial<MapShape> } | null>(null);
+
+  const [draft, setDraft] = useState({
+    label: "",
+    tooltip_title: "",
+    tooltip_body: "",
+    color: "#3B82F6",
+  });
 
   const artboard = projArtboards.find((a) => a.id === artboardId) || projArtboards[0];
   const shapes = state.shapes.filter((s) => s.artboard_id === artboard?.id);
   const selected = shapes.find((s) => s.id === selectedId) || null;
   const unitMap = new Map(projUnits.map((u) => [u.id, u]));
+
+  useEffect(() => {
+    const firstArtboard = state.artboards.find((a) => a.project_id === projectId);
+    setArtboardId(firstArtboard?.id || "");
+    setSelectedId(null);
+    setDraftPts([]);
+    setRectStart(null);
+    setRectCur(null);
+    setDragVertex(null);
+    setLocalPts(null);
+  }, [projectId]);
+
+  useEffect(() => {
+    setRectStart(null);
+    setRectCur(null);
+    setDragVertex(null);
+    setLocalPts(null);
+  }, [artboardId]);
+
+  useEffect(() => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    pendingPatchRef.current = null;
+    if (selected) {
+      setDraft({
+        label: selected.label || "",
+        tooltip_title: selected.tooltip_title || "",
+        tooltip_body: selected.tooltip_body || "",
+        color: selected.color || "#3B82F6",
+      });
+    }
+  }, [selected?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
 
   function getSvgPoint(e: React.MouseEvent<SVGSVGElement>): [number, number] {
     const svg = svgRef.current!;
@@ -66,18 +117,22 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
       setDraftPts([]);
       return;
     }
-    const res = await api.createShape({
-      artboard_id: artboard.id,
-      type: "polygon",
-      label: `Полигон ${shapes.length + 1}`,
-      points: draftPts,
-      color: "#3B82F6",
-    });
-    onStateChange(res);
-    setSelectedId(res.id);
-    setDraftPts([]);
-    setTool("select");
-    notify("Полигон добавлен на план");
+    try {
+      const res = await api.createShape({
+        artboard_id: artboard.id,
+        type: "polygon",
+        label: `Полигон ${shapes.length + 1}`,
+        points: draftPts,
+        color: "#3B82F6",
+      });
+      onStateChange(res);
+      setSelectedId(res.id);
+      setDraftPts([]);
+      setTool("select");
+      notify("Полигон добавлен на план");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось создать полигон");
+    }
   }
 
   async function handleSvgClick(e: React.MouseEvent<SVGSVGElement>) {
@@ -90,17 +145,21 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     }
 
     if (tool === "pin") {
-      const res = await api.createShape({
-        artboard_id: artboard.id,
-        type: "pin",
-        label: `Пин ${shapes.length + 1}`,
-        points: [pt],
-        color: "#38BDF8",
-      });
-      onStateChange(res);
-      setSelectedId(res.id);
-      setTool("select");
-      notify("Пин добавлен");
+      try {
+        const res = await api.createShape({
+          artboard_id: artboard.id,
+          type: "pin",
+          label: `Пин ${shapes.length + 1}`,
+          points: [pt],
+          color: "#38BDF8",
+        });
+        onStateChange(res);
+        setSelectedId(res.id);
+        setTool("select");
+        notify("Пин добавлен");
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Не удалось добавить пин");
+      }
     }
   }
 
@@ -129,35 +188,45 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     if (tool === "rect" && rectStart && rectCur && artboard) {
       const [x1, y1] = rectStart;
       const [x2, y2] = rectCur;
-      if (Math.abs(x2 - x1) > 12 && Math.abs(y2 - y1) > 12) {
-        const pts: [number, number][] = [
-          [Math.min(x1, x2), Math.min(y1, y2)],
-          [Math.max(x1, x2), Math.min(y1, y2)],
-          [Math.max(x1, x2), Math.max(y1, y2)],
-          [Math.min(x1, x2), Math.max(y1, y2)],
-        ];
-        const res = await api.createShape({
-          artboard_id: artboard.id,
-          type: "rect",
-          label: `Область ${shapes.length + 1}`,
-          points: pts,
-          color: "#3B82F6",
-        });
-        onStateChange(res);
-        setSelectedId(res.id);
-        setTool("select");
-        notify("Прямоугольник добавлен");
+      try {
+        if (Math.abs(x2 - x1) > 12 && Math.abs(y2 - y1) > 12) {
+          const pts: [number, number][] = [
+            [Math.min(x1, x2), Math.min(y1, y2)],
+            [Math.max(x1, x2), Math.min(y1, y2)],
+            [Math.max(x1, x2), Math.max(y1, y2)],
+            [Math.min(x1, x2), Math.max(y1, y2)],
+          ];
+          const res = await api.createShape({
+            artboard_id: artboard.id,
+            type: "rect",
+            label: `Область ${shapes.length + 1}`,
+            points: pts,
+            color: "#3B82F6",
+          });
+          onStateChange(res);
+          setSelectedId(res.id);
+          setTool("select");
+          notify("Прямоугольник добавлен");
+        }
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Не удалось создать прямоугольник");
+      } finally {
+        setRectStart(null);
+        setRectCur(null);
       }
-      setRectStart(null);
-      setRectCur(null);
       return;
     }
 
     if (dragVertex && localPts) {
-      const res = await api.updateShape(dragVertex.shapeId, { points: localPts });
-      onStateChange(res);
-      setDragVertex(null);
-      setLocalPts(null);
+      try {
+        const res = await api.updateShape(dragVertex.shapeId, { points: localPts });
+        onStateChange(res);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Не удалось сохранить вершины");
+      } finally {
+        setDragVertex(null);
+        setLocalPts(null);
+      }
     }
   }
 
@@ -167,33 +236,89 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     const reader = new FileReader();
     reader.onload = async () => {
       const name = file.name.replace(/\.[^.]+$/, "");
-      const res = await api.createArtboard({
-        project_id: projectId,
-        name: name || "Новый этаж",
-        kind: "floor",
-        floor_number: projArtboards.length + 1,
-        image_url: String(reader.result),
-      });
-      onStateChange(res);
-      setArtboardId(res.id);
-      notify(`План «${name}» загружен`);
+      try {
+        const res = await api.createArtboard({
+          project_id: projectId,
+          name: name || "Новый этаж",
+          kind: "floor",
+          floor_number: projArtboards.length + 1,
+          image_url: String(reader.result),
+        });
+        onStateChange(res);
+        setArtboardId(res.id);
+        notify(`План «${name}» загружен`);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Не удалось загрузить план");
+      }
     };
     reader.readAsDataURL(file);
     e.target.value = "";
   }
 
+  async function patchShapeById(shapeId: string, patch: Partial<MapShape>) {
+    try {
+      const res = await api.updateShape(shapeId, patch);
+      onStateChange(res);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось обновить слой");
+    }
+  }
+
   async function patchSelected(patch: Partial<MapShape>) {
     if (!selected) return;
-    const res = await api.updateShape(selected.id, patch);
-    onStateChange(res);
+    await patchShapeById(selected.id, patch);
+  }
+
+  function scheduleDraftPatch<K extends "label" | "tooltip_title" | "tooltip_body" | "color">(
+    field: K,
+    value: string
+  ) {
+    setDraft((prev) => ({ ...prev, [field]: value }));
+    if (!selected) return;
+    const shapeId = selected.id;
+    const prevPatch =
+      pendingPatchRef.current && pendingPatchRef.current.shapeId === shapeId
+        ? pendingPatchRef.current.patch
+        : {};
+    pendingPatchRef.current = {
+      shapeId,
+      patch: { ...prevPatch, [field]: value },
+    };
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    debounceRef.current = window.setTimeout(() => {
+      debounceRef.current = null;
+      const pending = pendingPatchRef.current;
+      pendingPatchRef.current = null;
+      if (pending) {
+        void patchShapeById(pending.shapeId, pending.patch);
+      }
+    }, 380);
+  }
+
+  function flushDraftPatch() {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    const pending = pendingPatchRef.current;
+    pendingPatchRef.current = null;
+    if (pending) {
+      void patchShapeById(pending.shapeId, pending.patch);
+    }
   }
 
   async function deleteSelected() {
     if (!selected) return;
-    const res = await api.deleteShape(selected.id);
-    onStateChange(res);
-    setSelectedId(null);
-    notify("Слой удалён");
+    try {
+      const res = await api.deleteShape(selected.id);
+      onStateChange(res);
+      setSelectedId(null);
+      notify("Слой удалён");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось удалить слой");
+    }
   }
 
   return (
@@ -219,6 +344,10 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                   setArtboardId(a.id);
                   setSelectedId(null);
                   setDraftPts([]);
+                  setRectStart(null);
+                  setRectCur(null);
+                  setDragVertex(null);
+                  setLocalPts(null);
                 }}
               >
                 <span className="item-dot" style={{ background: a.kind === "masterplan" ? "#60A5FA" : "#34D399" }} />
@@ -250,8 +379,12 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                     className="icon-ghost"
                     onClick={async (ev) => {
                       ev.stopPropagation();
-                      const res = await api.updateShape(s.id, { visible: !s.visible });
-                      onStateChange(res);
+                      try {
+                        const res = await api.updateShape(s.id, { visible: !s.visible });
+                        onStateChange(res);
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : "Не удалось изменить видимость слоя");
+                      }
                     }}
                     title="Скрыть / показать"
                   >
@@ -440,8 +573,9 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
             <label className="field">
               <span>Название слоя</span>
               <input
-                value={selected.label}
-                onChange={(e) => patchSelected({ label: e.target.value })}
+                value={draft.label}
+                onChange={(e) => scheduleDraftPatch("label", e.target.value)}
+                onBlur={flushDraftPatch}
               />
             </label>
 
@@ -483,10 +617,11 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                 <div className="color-row">
                   <input
                     type="color"
-                    value={selected.color}
-                    onChange={(e) => patchSelected({ color: e.target.value })}
+                    value={draft.color}
+                    onChange={(e) => scheduleDraftPatch("color", e.target.value)}
+                    onBlur={flushDraftPatch}
                   />
-                  <span className="mono">{selected.color}</span>
+                  <span className="mono">{draft.color}</span>
                 </div>
               </label>
             )}
@@ -494,8 +629,9 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
             <label className="field">
               <span>Заголовок тултипа</span>
               <input
-                value={selected.tooltip_title}
-                onChange={(e) => patchSelected({ tooltip_title: e.target.value })}
+                value={draft.tooltip_title}
+                onChange={(e) => scheduleDraftPatch("tooltip_title", e.target.value)}
+                onBlur={flushDraftPatch}
               />
             </label>
 
@@ -503,8 +639,9 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
               <span>Описание тултипа</span>
               <textarea
                 rows={3}
-                value={selected.tooltip_body}
-                onChange={(e) => patchSelected({ tooltip_body: e.target.value })}
+                value={draft.tooltip_body}
+                onChange={(e) => scheduleDraftPatch("tooltip_body", e.target.value)}
+                onBlur={flushDraftPatch}
               />
             </label>
 
