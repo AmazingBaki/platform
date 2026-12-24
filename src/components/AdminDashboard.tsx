@@ -61,7 +61,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
             </button>
           )}
           <button type="button" className="mini-btn" onClick={() => onNavigate("crm")}>
-            Открыть воронку →
+            Открыть воронку
           </button>
         </div>
       </div>

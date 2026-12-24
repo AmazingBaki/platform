@@ -29,7 +29,9 @@ export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const embedSlug = params.get("embed");
   const initialProjectSlug = params.get("project") || embedSlug || "alatoo";
-  const startInAdmin = params.get("admin") === "1";
+  const pathname = window.location.pathname.replace(/\/+$/, "");
+  const startInAdmin =
+    pathname === "/admin" || pathname === "/wp-admin" || params.get("admin") === "1";
 
   const [viewMode, setViewMode] = useState<"site" | "admin">(startInAdmin ? "admin" : "site");
   const [publicProjects, setPublicProjects] = useState<PublicProjectSummary[]>([]);
@@ -58,6 +60,16 @@ export const App: React.FC = () => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [viewMode, state]);
+
+  function goToPublicSite() {
+    setViewMode("site");
+    const url = new URL(window.location.href);
+    if (url.pathname === "/admin" || url.pathname === "/wp-admin") {
+      url.pathname = "/";
+    }
+    url.searchParams.delete("admin");
+    window.history.replaceState({}, "", url.pathname + url.search);
+  }
 
   function notify(msg: string) {
     setToast(msg);
@@ -198,7 +210,6 @@ export const App: React.FC = () => {
           }}
           onDataChange={setPublicData}
           notify={notify}
-          onOpenCrm={() => setViewMode("admin")}
         />
         {cmdOpen && state && (
         <div className="o2-modal-bg" onClick={() => setCmdOpen(false)}>
@@ -272,7 +283,7 @@ export const App: React.FC = () => {
     return (
       <>
         <div className="back-to-site-bar">
-          <button type="button" className="mini-btn" onClick={() => setViewMode("site")}>
+          <button type="button" className="mini-btn" onClick={goToPublicSite}>
             <ArrowLeft size={14} /> Вернуться на сайт ЖК
           </button>
         </div>
@@ -293,15 +304,48 @@ export const App: React.FC = () => {
     ? activeProjectId
     : state.projects[0]?.id || "";
   const activeProj = state.projects.find((p) => p.id === currentProjectId);
+  const projectUnitsCount = state.units.filter((u) => !currentProjectId || u.project_id === currentProjectId).length;
+  const roleLabel =
+    state.user.role === "admin"
+      ? "Администратор"
+      : state.user.role === "broker"
+        ? "Брокер"
+        : "Менеджер";
 
-  const navItems: { key: AdminPage; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
-    { key: "dashboard", label: "Дашборд", icon: <LayoutDashboard size={16} /> },
-    { key: "projects", label: "Проекты и Embed", icon: <Building2 size={16} />, adminOnly: true },
-    { key: "editor", label: "Редактор планов", icon: <PenTool size={16} />, adminOnly: true },
-    { key: "crm", label: "CRM Воронка", icon: <KanbanSquare size={16} /> },
-    { key: "chess", label: "Шахматка", icon: <Grid3X3 size={16} /> },
-    { key: "team", label: "Команда и роли", icon: <Users size={16} />, adminOnly: true },
+  type NavItem = {
+    key: AdminPage;
+    label: string;
+    icon: React.ReactNode;
+    adminOnly?: boolean;
+    badge?: number;
+  };
+
+  const navGroups: { title: string; items: NavItem[] }[] = [
+    {
+      title: "Объект и планы",
+      items: [
+        { key: "dashboard", label: "Дашборд", icon: <LayoutDashboard size={15} /> },
+        { key: "projects", label: "Проекты и Embed", icon: <Building2 size={15} />, adminOnly: true, badge: state.projects.length },
+        { key: "editor", label: "Редактор планов", icon: <PenTool size={15} />, adminOnly: true },
+      ],
+    },
+    {
+      title: "Продажи",
+      items: [
+        { key: "crm", label: "CRM Воронка", icon: <KanbanSquare size={15} />, badge: state.deals.length },
+        { key: "chess", label: "Шахматка", icon: <Grid3X3 size={15} />, badge: projectUnitsCount },
+      ],
+    },
+    {
+      title: "Управление",
+      items: [
+        { key: "team", label: "Команда и роли", icon: <Users size={15} />, adminOnly: true },
+      ],
+    },
   ];
+
+  const allNavItems = navGroups.flatMap((g) => g.items);
+  const currentPageLabel = allNavItems.find((i) => i.key === page)?.label || "Дашборд";
 
   async function handleLogout() {
     try {
@@ -313,70 +357,92 @@ export const App: React.FC = () => {
 
   return (
     <div className="saas-shell">
-      <aside className="saas-sidebar">
-        <div className="saas-brand">
-          <div className="brand-icon"><Building2 size={16} /></div>
-          <div>
-            <span className="brand-title">PlanFlow CRM</span>
-            <span className="brand-sub">
-              {isAdmin ? "Админ-панель" : state.user.role === "broker" ? "Кабинет брокера" : "Отдел продаж"}
-            </span>
-          </div>
-        </div>
+      <header className="wp-admin-bar">
+        <div className="wp-ab-left">
+          <span className="wp-ab-brand">
+            <Building2 size={14} /> PlanFlow CRM
+          </span>
 
-        <button type="button" className="mini-btn" onClick={() => { setCmdOpen(true); setCmdQuery(""); }}>
-          <Search size={13} /> Быстрый поиск <span className="mono" style={{ marginLeft: "auto", opacity: 0.7 }}>Ctrl+K</span>
-        </button>
+          <button type="button" className="wp-ab-btn" onClick={goToPublicSite}>
+            <ArrowLeft size={13} /> Сайт ЖК
+          </button>
 
-        <button type="button" className="mini-btn" onClick={() => setViewMode("site")}>
-          <ArrowLeft size={13} /> Перейти на сайт ЖК
-        </button>
-
-        <div className="saas-proj-switch">
-          <label className="small muted">Активный ЖК</label>
-          <select value={currentProjectId} onChange={(e) => setActiveProjectId(e.target.value)}>
+          <select
+            className="wp-ab-select"
+            aria-label="Активный ЖК"
+            value={currentProjectId}
+            onChange={(e) => setActiveProjectId(e.target.value)}
+          >
             {state.projects.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
+
+          <span className="wp-ab-crumb" aria-label="Текущий раздел">
+            <span>{activeProj?.name || "Объект"}</span>
+            <i>/</i>
+            <strong>{currentPageLabel}</strong>
+          </span>
+
+          <button
+            type="button"
+            className="wp-ab-btn"
+            onClick={() => {
+              setCmdOpen(true);
+              setCmdQuery("");
+            }}
+          >
+            <Search size={12} /> Поиск <kbd className="mono">Ctrl+K</kbd>
+          </button>
+
+          {activeProj && (
+            <a
+              href={`/?embed=${activeProj.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="wp-ab-btn"
+            >
+              <ExternalLink size={12} /> Embed
+            </a>
+          )}
         </div>
 
-        <nav className="saas-nav">
-          {navItems
-            .filter((item) => !item.adminOnly || isAdmin)
-            .map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={`saas-nav-btn ${page === item.key ? "active" : ""}`}
-                onClick={() => setPage(item.key)}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            ))}
-        </nav>
-
-        {activeProj && (
-          <a
-            href={`/?embed=${activeProj.slug}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="saas-preview-link"
-          >
-            <ExternalLink size={14} /> Чистый виджет (Embed)
-          </a>
-        )}
-
-        <div className="saas-user-foot">
-          <div className="truncate">
-            <strong>{state.user.name}</strong>
-            <div className="mono small muted">{state.user.email}</div>
-          </div>
-          <button type="button" className="icon-ghost danger" onClick={handleLogout} title="Выйти">
-            <LogOut size={15} />
+        <div className="wp-ab-right">
+          <span className="wp-ab-user">
+            Привет, {state.user.name} <small>({roleLabel})</small>
+          </span>
+          <button type="button" className="wp-ab-btn" onClick={handleLogout}>
+            <LogOut size={12} /> Выйти
           </button>
         </div>
+      </header>
+
+      <aside className="saas-sidebar">
+        <nav className="saas-nav" aria-label="Навигация админки">
+          {navGroups.map((group) => {
+            const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin);
+            if (!visibleItems.length) return null;
+            return (
+              <div key={group.title} className="wp-nav-group">
+                <div className="wp-nav-group-label">{group.title}</div>
+                {visibleItems.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`saas-nav-btn ${page === item.key ? "active" : ""}`}
+                    onClick={() => setPage(item.key)}
+                  >
+                    {item.icon}
+                    <span className="wp-nav-text">{item.label}</span>
+                    {typeof item.badge === "number" && (
+                      <span className="wp-nav-badge mono">{item.badge}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
       </aside>
 
       <main className="saas-main">

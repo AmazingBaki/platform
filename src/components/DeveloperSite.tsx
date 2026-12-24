@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowDown, ArrowUpRight, Heart, Lock, MapPin, Phone, X } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Clock, Heart, MapPin, Phone, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
@@ -19,7 +19,6 @@ interface Props {
   onSelectProjectSlug?: (slug: string) => void;
   onDataChange: (next: PublicProjectState) => void;
   notify: (msg: string) => void;
-  onOpenCrm: () => void;
 }
 
 export const DeveloperSite: React.FC<Props> = ({
@@ -28,7 +27,6 @@ export const DeveloperSite: React.FC<Props> = ({
   onSelectProjectSlug,
   onDataChange,
   notify,
-  onOpenCrm,
 }) => {
   const { project, units } = data;
   const freeUnits = units.filter((u) => u.status === "available");
@@ -40,7 +38,7 @@ export const DeveloperSite: React.FC<Props> = ({
   const [catRooms, setCatRooms] = useState<number>(0);
   const [catBuilding, setCatBuilding] = useState<string>("all");
   const [catSort, setCatSort] = useState<"price_asc" | "price_desc" | "area_desc" | "floor_asc">("price_asc");
-  const [visibleCount, setVisibleCount] = useState<number>(6);
+  const [visibleCount, setVisibleCount] = useState<number>(10);
 
   const buildings = Array.from(new Set(units.map((u) => u.building).filter(Boolean)));
   const filteredCatalog = freeUnits
@@ -131,105 +129,96 @@ export const DeveloperSite: React.FC<Props> = ({
 
   return (
     <div className="site-root">
-      {/* FULL-BLEED CINEMATIC ARCHITECTURAL HERO */}
-      <section id="hero" className="lux-hero">
-        <img src="/facade.jpg" alt={project.name} className="lux-hero-img" />
-        <div className="lux-hero-scrim" aria-hidden="true" />
-
-        <header className="lux-nav">
-          <div className="site-wrap lux-nav-inner">
-            <a href="#hero" className="lux-brand">
-              <span className="lux-brand-mark" />
-              <span>{project.name}</span>
-            </a>
-
-            <nav className="lux-links" aria-label="Навигация">
-              <a href="#selector">Выбор на фасаде</a>
-              <a href="#catalog">Планировки</a>
-              <a href="#calculator">Расчёт сметы</a>
-              <a href="#architecture">Архитектура</a>
-              <a href="#location">Локация</a>
-            </nav>
-
-            <div className="lux-nav-right">
-              <a href="#selector" className="lux-cta-pill">Подобрать квартиру</a>
-              <button type="button" className="lux-crm-pill" onClick={onOpenCrm}>
-                <Lock size={13} /> CRM
-              </button>
+      {/* TOP PORTFOLIO SWITCHER BAR */}
+      {projects.length > 0 && onSelectProjectSlug && (
+        <div className="dev-topbar" role="region" aria-label="Объекты застройщика">
+          <div className="site-wrap dev-topbar-inner">
+            <span className="dev-topbar-label">Объекты ({projects.length}):</span>
+            <div className="dev-topbar-tabs" role="group" aria-label="Переключатель ЖК">
+              {projects.map((pr) => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  className={`dev-topbar-tab ${pr.slug === project.slug ? "active" : ""}`}
+                  onClick={() => onSelectProjectSlug(pr.slug)}
+                >
+                  <strong>{pr.name}</strong>
+                  <span className="mono">{pr.free_count} кв. · от {formatMoney(pr.min_price)}</span>
+                </button>
+              ))}
             </div>
           </div>
-        </header>
+        </div>
+      )}
 
-        <div className="site-wrap lux-hero-content">
-          {projects.length > 1 && onSelectProjectSlug && (
-            <div className="lux-portfolio-bar" role="group" aria-label="Объекты застройщика">
-              <span className="lpb-label">Объекты ({projects.length}):</span>
-              <div className="lpb-pills">
-                {projects.map((pr) => (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    className={`lpb-pill ${pr.slug === project.slug ? "active" : ""}`}
-                    onClick={() => onSelectProjectSlug(pr.slug)}
-                  >
-                    <strong>{pr.name}</strong>
-                    <span className="mono">{pr.free_count} кв. · от {formatMoney(pr.min_price)}</span>
-                  </button>
-                ))}
-              </div>
+      {/* STICKY WHITE ARCHITECTURAL HEADER */}
+      <header className="lux-nav">
+        <div className="site-wrap lux-nav-inner">
+          <a href="#hero" className="lux-brand">
+            <span>{project.name}</span>
+          </a>
+
+          <nav className="lux-links" aria-label="Навигация">
+            <a href="#selector">Выбор на фасаде</a>
+            <a href="#catalog">Планировки</a>
+            <a href="#calculator">Расчёт сметы</a>
+            <a href="#architecture">Архитектура</a>
+            <a href="#location">Локация</a>
+          </nav>
+
+          <div className="lux-nav-right">
+            <a href="#selector" className="lux-cta-pill">Подобрать квартиру</a>
+          </div>
+        </div>
+      </header>
+
+      {/* LIGHT ARCHITECTURAL SPLIT HERO */}
+      <section id="hero" className="dev-hero">
+        <div className="site-wrap dev-hero-grid">
+          <div className="dev-hero-copy">
+            <p className="dev-hero-kicker">{project.address} · Сдача {project.delivery_date}</p>
+            <h1>Клубный дом из натурального травертина</h1>
+            <p className="dev-hero-lead">
+              Шесть этажей тишины, панорамное остекление и закрытый двор-парк. Планировки от {minArea} до {maxArea} м² с живыми статусами напрямую из отдела продаж.
+            </p>
+            <div className="lux-hero-btns">
+              <a href="#selector" className="lux-btn-gold">
+                Выбрать этаж на фасаде <ArrowDown size={15} />
+              </a>
+              <a href="#catalog" className="lux-btn-glass">Каталог квартир ({freeUnits.length})</a>
             </div>
-          )}
 
-          <div className="lux-hero-bottom">
-            <div className="lux-hero-left">
-              <p className="lux-kicker">{project.address} · Сдача {project.delivery_date}</p>
-              <h1>Клубный дом из натурального травертина</h1>
-              <p className="lux-lead">
-                Шесть этажей тишины, панорамное остекление и закрытый двор-парк. Планировки от {minArea} до {maxArea} м² с живыми статусами напрямую из отдела продаж.
-              </p>
-              <div className="lux-hero-btns">
-                <a href="#selector" className="lux-btn-gold">
-                  Выбрать этаж на фасаде <ArrowDown size={15} />
-                </a>
-                <a href="#catalog" className="lux-btn-glass">Каталог квартир ({freeUnits.length})</a>
-              </div>
-            </div>
-
-            <div className="lux-hero-metrics">
-              <div className="lux-hm-item">
+            <div className="dev-hero-facts">
+              <div className="dev-hf-item">
                 <span>Свободно сейчас</span>
                 <strong className="mono">{freeUnits.length} кв.</strong>
               </div>
-              <div className="lux-hm-item">
+              <div className="dev-hf-item">
                 <span>Стоимость от</span>
                 <strong className="mono">{formatMoney(minPrice)}</strong>
               </div>
-              <div className="lux-hm-item">
+              <div className="dev-hf-item">
                 <span>Высота потолков</span>
                 <strong className="mono">3.10 м</strong>
               </div>
             </div>
           </div>
 
-          {filteredCatalog.length > visibleCount && (
-            <div className="lux-show-more-wrap">
-              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
-                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
-              </button>
-            </div>
-          )}
+          <div className="dev-hero-media">
+            <img src="/facade.jpg" alt={project.name} />
+          </div>
         </div>
       </section>
 
       {/* INTERACTIVE 3-STEP APARTMENT SELECTOR */}
-      <section id="selector" className="lux-sec">
+      <section id="selector" className="lux-sec alt">
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
               <h2>Выберите этаж, квартиру и планировку</h2>
             </div>
             <p className="lux-sec-desc">
-              Наведите на этаж на фасаде, изучите план этажа и оставьте заявку — статус обновится в CRM отдела продаж мгновенно.
+              Наведите на этаж на фасаде, изучите план этажа и оставьте заявку — статус обновится в отделе продаж мгновенно.
             </p>
           </div>
 
@@ -242,19 +231,11 @@ export const DeveloperSite: React.FC<Props> = ({
               onToggleShortlist={toggleShortlist}
             />
           </div>
-
-          {filteredCatalog.length > visibleCount && (
-            <div className="lux-show-more-wrap">
-              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
-                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
-              </button>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* FILTERABLE APARTMENT CATALOG */}
-      <section id="catalog" className="lux-sec alt">
+      {/* FILTERABLE APARTMENT CATALOG TABLE */}
+      <section id="catalog" className="lux-sec">
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
@@ -270,7 +251,7 @@ export const DeveloperSite: React.FC<Props> = ({
                     className={`lux-fbtn ${catRooms === r ? "active" : ""}`}
                     onClick={() => {
                       setCatRooms(r);
-                      setVisibleCount(6);
+                      setVisibleCount(10);
                     }}
                   >
                     {r === 0 ? `Все (${freeUnits.length})` : `${r}-комнатные`}
@@ -285,7 +266,7 @@ export const DeveloperSite: React.FC<Props> = ({
                     className={`lux-fbtn ${catBuilding === "all" ? "active" : ""}`}
                     onClick={() => {
                       setCatBuilding("all");
-                      setVisibleCount(6);
+                      setVisibleCount(10);
                     }}
                   >
                     Все блоки
@@ -297,7 +278,7 @@ export const DeveloperSite: React.FC<Props> = ({
                       className={`lux-fbtn ${catBuilding === b ? "active" : ""}`}
                       onClick={() => {
                         setCatBuilding(b);
-                        setVisibleCount(6);
+                        setVisibleCount(10);
                       }}
                     >
                       {b}
@@ -320,58 +301,74 @@ export const DeveloperSite: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="lux-catalog-grid">
-            {catalogUnits.map((u) => (
-              <div key={u.id} className="lux-apt-card">
-                <div className="lac-top">
-                  <span className="mono lac-code">Кв. {u.code}</span>
-                  <div className="lac-top-right">
-                    <span className="lac-status" style={{ color: STATUS_META[u.status].color }}>
-                      ● {STATUS_META[u.status].label}
-                    </span>
-                    <button
-                      type="button"
-                      className={`lac-heart-btn ${shortlistIds.includes(u.id) ? "active" : ""}`}
-                      onClick={() => toggleShortlist(u.id)}
-                      title={shortlistIds.includes(u.id) ? "Убрать из сравнения" : "Добавить в сравнение"}
-                    >
-                      <Heart size={14} fill={shortlistIds.includes(u.id) ? "currentColor" : "none"} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Photorealistic 3D apartment thumbnail */}
-                <div className="lac-plan-box">
-                  <img src="/unit-3d.jpg" alt={`Планировка ${u.code}`} className="lac-3d-thumb" />
-                </div>
-
-                <div className="lac-specs mono">
-                  <span>{u.building}</span>
-                  <span>·</span>
-                  <span>{u.floor} эт.</span>
-                  <span>·</span>
-                  <span>{u.area} м²</span>
-                  <span>·</span>
-                  <span>{formatMoney(u.price_per_m2)}/м²</span>
-                </div>
-
-                <div className="lac-foot">
-                  <strong className="mono">{formatMoney(u.price)}</strong>
-                  <a
-                    href="#calculator"
-                    className="lac-calc-link"
-                    onClick={() => setEstimateUnitId(u.id)}
-                  >
-                    Смета <ArrowUpRight size={14} />
-                  </a>
-                </div>
-              </div>
-            ))}
+          <div className="dev-table-wrap">
+            <table className="dev-catalog-table">
+              <thead>
+                <tr>
+                  <th>Квартира</th>
+                  <th>Корпус</th>
+                  <th>Этаж</th>
+                  <th>Комнат</th>
+                  <th>Площадь</th>
+                  <th>Цена за м²</th>
+                  <th>Стоимость</th>
+                  <th>Действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalogUnits.map((u) => {
+                  const isSaved = shortlistIds.includes(u.id);
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div className="dct-unit-cell">
+                          <strong className="mono">Кв. {u.code}</strong>
+                          <span className="dct-status" style={{ color: STATUS_META[u.status].color }}>
+                            {STATUS_META[u.status].label}
+                          </span>
+                        </div>
+                      </td>
+                      <td>{u.building}</td>
+                      <td className="mono">{u.floor} эт.</td>
+                      <td className="mono">{u.rooms}К</td>
+                      <td className="mono">{u.area} м²</td>
+                      <td className="mono">{formatMoney(u.price_per_m2)}</td>
+                      <td className="mono dct-price">{formatMoney(u.price)}</td>
+                      <td>
+                        <div className="dct-actions">
+                          <button
+                            type="button"
+                            className={`lac-heart-btn ${isSaved ? "active" : ""}`}
+                            onClick={() => toggleShortlist(u.id)}
+                            title={isSaved ? "Убрать из сравнения" : "Добавить в сравнение"}
+                            aria-label={isSaved ? "Убрать из сравнения" : "Добавить в сравнение"}
+                          >
+                            <Heart size={14} fill={isSaved ? "currentColor" : "none"} />
+                          </button>
+                          <a
+                            href="#calculator"
+                            className="dct-est-btn"
+                            onClick={() => setEstimateUnitId(u.id)}
+                          >
+                            Смета <ArrowUpRight size={13} />
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           {filteredCatalog.length > visibleCount && (
             <div className="lux-show-more-wrap">
-              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
+              <button
+                type="button"
+                className="est-pdf-btn"
+                style={{ maxWidth: 280 }}
+                onClick={() => setVisibleCount((n) => n + 10)}
+              >
                 Показать ещё ({filteredCatalog.length - visibleCount} кв.)
               </button>
             </div>
@@ -380,7 +377,7 @@ export const DeveloperSite: React.FC<Props> = ({
       </section>
 
       {/* FULL ESTIMATE & RENOVATION CALCULATOR */}
-      <section id="calculator" className="lux-sec">
+      <section id="calculator" className="lux-sec alt">
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
@@ -428,7 +425,7 @@ export const DeveloperSite: React.FC<Props> = ({
       )}
 
       {/* EDITORIAL ARCHITECTURE LOOKBOOK WITH REAL INTERIOR PHOTOGRAPHY */}
-      <section id="architecture" className="lux-sec alt">
+      <section id="architecture" className="lux-sec">
         <div className="site-wrap">
           <div className="lux-editorial-grid">
             <div className="lux-ed-photo">
@@ -457,28 +454,20 @@ export const DeveloperSite: React.FC<Props> = ({
 
               <div className="lux-ed-specs">
                 <div>
-                  <strong className="lux-big-num">100%</strong>
+                  <strong className="lux-big-num mono">100%</strong>
                   <span>Натуральный травертин и бронза</span>
                 </div>
                 <div>
-                  <strong className="lux-big-num">3.10 м</strong>
+                  <strong className="lux-big-num mono">3.10 м</strong>
                   <span>Высота потолков и панорамный свет</span>
                 </div>
                 <div>
-                  <strong className="lux-big-num">0</strong>
+                  <strong className="lux-big-num mono">0</strong>
                   <span>Машин во внутреннем дворе-парке</span>
                 </div>
               </div>
             </div>
           </div>
-
-          {filteredCatalog.length > visibleCount && (
-            <div className="lux-show-more-wrap">
-              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
-                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
-              </button>
-            </div>
-          )}
         </div>
       </section>
 
@@ -502,7 +491,6 @@ export const DeveloperSite: React.FC<Props> = ({
         <div className="site-wrap lux-footer-grid">
           <div>
             <div className="lux-brand dark">
-              <span className="lux-brand-mark" />
               <span>{project.name}</span>
             </div>
             <p className="muted" style={{ maxWidth: 380, marginTop: 12 }}>
@@ -514,14 +502,19 @@ export const DeveloperSite: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="lux-crm-box">
-            <h4>Для отдела продаж и застройщиков</h4>
+          <div className="dev-office-box">
+            <h4>Отдел продаж</h4>
             <p className="muted">
-              Управляйте проектами, рисуйте планировки, принимайте заявки в CRM и получайте Embed-код для любого сайта.
+              Запишитесь на просмотр шоурума или получите персональный расчёт рассрочки и ипотеки.
             </p>
-            <button type="button" className="lux-btn-dark" onClick={onOpenCrm}>
-              <Lock size={14} /> Войти в PlanFlow CRM
-            </button>
+            <div className="dev-office-meta">
+              <span><Clock size={14} /> Ежедневно: 09:00 — 19:00</span>
+              <span><MapPin size={14} /> {project.address}, Бишкек</span>
+              <span className="mono"><Phone size={14} /> +996 555 000 120</span>
+            </div>
+            <a href="#selector" className="lux-btn-gold" style={{ marginTop: 16 }}>
+              Выбрать квартиру
+            </a>
           </div>
         </div>
       </footer>

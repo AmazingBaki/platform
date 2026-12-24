@@ -47,13 +47,13 @@ function getRoomBreakdown(unit: Unit) {
 
 const CompassRose: React.FC = () => (
   <svg className="o2-compass" viewBox="0 0 84 84" width="76" height="76" aria-hidden="true">
-    <circle cx="42" cy="42" r="24" fill="none" stroke="#CFA255" strokeWidth="1" strokeOpacity="0.45" />
-    <polygon points="42,14 46,42 42,48 38,42" fill="#CFA255" />
-    <polygon points="42,70 46,42 42,36 38,42" fill="#E5DEC9" />
-    <text x="42" y="10" textAnchor="middle" fill="#8C7B5B" fontSize="9" fontWeight="600">С</text>
-    <text x="42" y="81" textAnchor="middle" fill="#8C7B5B" fontSize="9" fontWeight="600">Ю</text>
-    <text x="77" y="45" textAnchor="middle" fill="#8C7B5B" fontSize="9" fontWeight="600">В</text>
-    <text x="7" y="45" textAnchor="middle" fill="#8C7B5B" fontSize="9" fontWeight="600">З</text>
+    <circle cx="42" cy="42" r="24" fill="none" stroke="#1D4D3B" strokeWidth="1" strokeOpacity="0.35" />
+    <polygon points="42,14 46,42 42,48 38,42" fill="#1D4D3B" />
+    <polygon points="42,70 46,42 42,36 38,42" fill="#E5E5E0" />
+    <text x="42" y="10" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">С</text>
+    <text x="42" y="81" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">Ю</text>
+    <text x="77" y="45" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">В</text>
+    <text x="7" y="45" textAnchor="middle" fill="#555550" fontSize="9" fontWeight="600">З</text>
   </svg>
 );
 
@@ -61,17 +61,17 @@ const IndividualUnitBlueprint: React.FC<{ unit: Unit }> = ({ unit }) => {
   const rooms = getRoomBreakdown(unit);
   return (
     <svg viewBox="0 0 680 440" className="unit-cad-svg" role="img" aria-label={`Планировка квартиры ${unit.code}`}>
-      <rect width="680" height="440" fill="#FFFFFF" rx="12" />
+      <rect width="680" height="440" fill="#FFFFFF" rx="4" />
       {/* Outer CAD walls */}
-      <rect x="70" y="54" width="540" height="332" fill="#FCFBF9" stroke="#181A1F" strokeWidth="7" />
+      <rect x="70" y="54" width="540" height="332" fill="#F5F5F3" stroke="#111111" strokeWidth="7" />
       {/* Balcony */}
-      <rect x="70" y="24" width="220" height="30" fill="#F4F3EE" stroke="#9CA3AF" strokeWidth="1.5" />
-      <text x="180" y="43" textAnchor="middle" fill="#6B7280" fontSize="11">Лоджия · {rooms[rooms.length - 1].area} м²</text>
+      <rect x="70" y="24" width="220" height="30" fill="#FFFFFF" stroke="#9CA3AF" strokeWidth="1.5" />
+      <text x="180" y="43" textAnchor="middle" fill="#555550" fontSize="11">Лоджия · {rooms[rooms.length - 1].area} м²</text>
 
       {/* Interior walls */}
-      <line x1="330" y1="54" x2="330" y2="270" stroke="#181A1F" strokeWidth="3.5" />
-      <line x1="70" y1="270" x2="450" y2="270" stroke="#181A1F" strokeWidth="3.5" />
-      <line x1="450" y1="270" x2="450" y2="386" stroke="#181A1F" strokeWidth="3.5" />
+      <line x1="330" y1="54" x2="330" y2="270" stroke="#111111" strokeWidth="3.5" />
+      <line x1="70" y1="270" x2="450" y2="270" stroke="#111111" strokeWidth="3.5" />
+      <line x1="450" y1="270" x2="450" y2="386" stroke="#111111" strokeWidth="3.5" />
       {unit.rooms >= 2 && <line x1="470" y1="54" x2="470" y2="270" stroke="#9CA3AF" strokeWidth="2" />}
 
       {/* Door swing arcs */}
@@ -79,27 +79,27 @@ const IndividualUnitBlueprint: React.FC<{ unit: Unit }> = ({ unit }) => {
       <path d="M450 310 A34 34 0 0 1 484 344" fill="none" stroke="#9CA3AF" strokeWidth="1.2" strokeDasharray="3 3" />
 
       {/* Room labels + areas */}
-      <text x="200" y="156" textAnchor="middle" fill="#181A1F" fontSize="15" fontWeight="600">{rooms[0].name}</text>
-      <text x="200" y="178" textAnchor="middle" fill="#CFA255" fontSize="14" fontWeight="700">{rooms[0].area} м²</text>
+      <text x="200" y="156" textAnchor="middle" fill="#111111" fontSize="15" fontWeight="600">{rooms[0].name}</text>
+      <text x="200" y="178" textAnchor="middle" fill="#1D4D3B" fontSize="14" fontWeight="700">{rooms[0].area} м²</text>
 
-      <text x={unit.rooms >= 2 ? 400 : 470} y="156" textAnchor="middle" fill="#181A1F" fontSize="14" fontWeight="600">{rooms[1].name}</text>
-      <text x={unit.rooms >= 2 ? 400 : 470} y="178" textAnchor="middle" fill="#CFA255" fontSize="13" fontWeight="700">{rooms[1].area} м²</text>
+      <text x={unit.rooms >= 2 ? 400 : 470} y="156" textAnchor="middle" fill="#111111" fontSize="14" fontWeight="600">{rooms[1].name}</text>
+      <text x={unit.rooms >= 2 ? 400 : 470} y="178" textAnchor="middle" fill="#1D4D3B" fontSize="13" fontWeight="700">{rooms[1].area} м²</text>
 
       {unit.rooms >= 2 && rooms[2] && (
         <>
-          <text x="540" y="156" textAnchor="middle" fill="#181A1F" fontSize="13" fontWeight="600">{rooms[2].name}</text>
-          <text x="540" y="178" textAnchor="middle" fill="#CFA255" fontSize="13" fontWeight="700">{rooms[2].area} м²</text>
+          <text x="540" y="156" textAnchor="middle" fill="#111111" fontSize="13" fontWeight="600">{rooms[2].name}</text>
+          <text x="540" y="178" textAnchor="middle" fill="#1D4D3B" fontSize="13" fontWeight="700">{rooms[2].area} м²</text>
         </>
       )}
 
-      <text x="260" y="330" textAnchor="middle" fill="#4B5563" fontSize="13" fontWeight="500">{rooms[unit.rooms >= 2 ? 3 : 2]?.name || "Холл"}</text>
-      <text x="260" y="348" textAnchor="middle" fill="#8C7B5B" fontSize="12">{rooms[unit.rooms >= 2 ? 3 : 2]?.area || 6.4} м²</text>
+      <text x="260" y="330" textAnchor="middle" fill="#555550" fontSize="13" fontWeight="500">{rooms[unit.rooms >= 2 ? 3 : 2]?.name || "Холл"}</text>
+      <text x="260" y="348" textAnchor="middle" fill="#555550" fontSize="12">{rooms[unit.rooms >= 2 ? 3 : 2]?.area || 6.4} м²</text>
 
-      <text x="530" y="330" textAnchor="middle" fill="#4B5563" fontSize="13" fontWeight="500">Санузел</text>
-      <text x="530" y="348" textAnchor="middle" fill="#8C7B5B" fontSize="12">{rooms[rooms.length - 2]?.area || 5.2} м²</text>
+      <text x="530" y="330" textAnchor="middle" fill="#555550" fontSize="13" fontWeight="500">Санузел</text>
+      <text x="530" y="348" textAnchor="middle" fill="#555550" fontSize="12">{rooms[rooms.length - 2]?.area || 5.2} м²</text>
 
       {/* Dimension ticks */}
-      <text x="340" y="416" textAnchor="middle" fill="#9CA3AF" fontSize="11" fontFamily="monospace">
+      <text x="340" y="416" textAnchor="middle" fill="#555550" fontSize="11" fontFamily="monospace">
         ОБЩАЯ ПЛОЩАДЬ: {unit.area} м² · ВЫСОТА ПОТОЛКОВ: 3.10 м
       </text>
     </svg>
@@ -377,7 +377,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
                   const isSold = u.status === "sold";
                   const isReserved = u.status === "reserved";
                   const isDimmed = hasActiveFilter && !matchesFilter(u);
-                  const badgeColor = isSold ? "#94A3B8" : isReserved ? "#CFA255" : u.rooms >= 3 ? "#2563EB" : "#1E7E5A";
+                  const badgeColor = isSold ? "#94A3B8" : isReserved ? "#B45309" : u.rooms >= 3 ? "#111111" : "#1D4D3B";
 
                   return (
                     <g
@@ -402,7 +402,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
                         y={cy + 20}
                         width={116}
                         height={22}
-                        rx={11}
+                        rx={3}
                         fill="rgba(255, 255, 255, 0.94)"
                         stroke="rgba(17, 24, 39, 0.14)"
                         strokeWidth="1"
@@ -436,8 +436,8 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
               <div className="o2-metric-row subtle"><span>Сдача проекта</span><strong>{project.delivery_date}</strong></div>
             </div>
             <div className="o2-legend">
-              <div><span className="dot" style={{ background: "#1E7E5A" }} /> Доступно к продаже</div>
-              <div><span className="dot" style={{ background: "#CFA255" }} /> Забронировано</div>
+              <div><span className="dot" style={{ background: "#1D4D3B" }} /> Доступно к продаже</div>
+              <div><span className="dot" style={{ background: "#B45309" }} /> Забронировано</div>
               <div><span className="dot" style={{ background: "#94A3B8" }} /> Продано</div>
             </div>
             <div className="o2-address">Адрес: {project.address}</div>
@@ -514,10 +514,10 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shor
               <CompassRose />
               <div className="o2-keyplan-map">
                 <svg viewBox="0 0 180 110" width="160" height="98">
-                  <rect x="20" y="14" width="66" height="36" fill={wingIdx === 1 ? "#CFA255" : "#E5E7EB"} stroke="#9CA3AF" />
-                  <rect x="92" y="14" width="66" height="36" fill={wingIdx === 2 ? "#CFA255" : "#E5E7EB"} stroke="#9CA3AF" />
-                  <rect x="20" y="56" width="66" height="36" fill={wingIdx === 3 ? "#CFA255" : "#E5E7EB"} stroke="#9CA3AF" />
-                  <rect x="92" y="56" width="66" height="36" fill={wingIdx === 4 ? "#CFA255" : "#E5E7EB"} stroke="#9CA3AF" />
+                  <rect x="20" y="14" width="66" height="36" fill={wingIdx === 1 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
+                  <rect x="92" y="14" width="66" height="36" fill={wingIdx === 2 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
+                  <rect x="20" y="56" width="66" height="36" fill={wingIdx === 3 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
+                  <rect x="92" y="56" width="66" height="36" fill={wingIdx === 4 ? "#1D4D3B" : "#E5E5E0"} stroke="#9CA3AF" />
                 </svg>
                 <span className="o2-street">{project.address}</span>
               </div>
