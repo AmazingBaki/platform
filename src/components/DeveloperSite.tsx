@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUpRight, Clock, Heart, MapPin, Phone, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, Building2, Clock, Heart, List, MapPin, Phone, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
@@ -34,6 +34,9 @@ export const DeveloperSite: React.FC<Props> = ({
   const minPrice = freeUnits.length ? Math.min(...freeUnits.map((u) => u.price)) : 65000;
   const minArea = units.length ? Math.min(...units.map((u) => u.area)) : 48;
   const maxArea = units.length ? Math.max(...units.map((u) => u.area)) : 103;
+
+  // Unified selector view mode: Facade vs Table
+  const [selectorView, setSelectorView] = useState<"facade" | "table">("facade");
 
   // Catalog filter, building filter, sort & pagination
   const [catRooms, setCatRooms] = useState<number>(0);
@@ -151,8 +154,8 @@ export const DeveloperSite: React.FC<Props> = ({
           </div>
 
           <nav className="lux-links" aria-label="Навигация">
-            <a href="#selector">Выбор на фасаде</a>
-            <a href="#catalog">Планировки</a>
+            <a href="#selector" onClick={() => setSelectorView("facade")}>Выбор на фасаде</a>
+            <a href="#selector" onClick={() => setSelectorView("table")}>Таблица квартир</a>
             <button
               type="button"
               className="lux-nav-link-btn"
@@ -180,10 +183,12 @@ export const DeveloperSite: React.FC<Props> = ({
               {cms.hero_lead}
             </p>
             <div className="lux-hero-btns">
-              <a href="#selector" className="lux-btn-gold">
+              <a href="#selector" className="lux-btn-gold" onClick={() => setSelectorView("facade")}>
                 Выбрать этаж на фасаде <ArrowDown size={15} />
               </a>
-              <a href="#catalog" className="lux-btn-glass">Каталог квартир ({freeUnits.length})</a>
+              <a href="#selector" className="lux-btn-glass" onClick={() => setSelectorView("table")}>
+                Табличный вид ({freeUnits.length})
+              </a>
             </div>
 
             <div className="dev-hero-facts">
@@ -208,39 +213,54 @@ export const DeveloperSite: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* INTERACTIVE 3-STEP APARTMENT SELECTOR */}
+      {/* UNIFIED APARTMENT SELECTOR: FACADE VIEW OR TABLE VIEW */}
       <section id="selector" className="lux-sec alt">
         <div className="site-wrap">
           <div className="lux-sec-head split">
             <div>
               <h2>{cms.selector_title}</h2>
-            </div>
-            <p className="lux-sec-desc">
-              {cms.selector_desc}
-            </p>
-          </div>
-
-          <div className="site-widget-shell">
-            <PublicViewer
-              data={data}
-              onDataChange={onDataChange}
-              notify={notify}
-              shortlistIds={shortlistIds}
-              onToggleShortlist={toggleShortlist}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* FILTERABLE APARTMENT CATALOG TABLE */}
-      <section id="catalog" className="lux-sec">
-        <div className="site-wrap">
-          <div className="lux-sec-head split">
-            <div>
-              <h2>{cms.catalog_title}</h2>
+              <p className="lux-sec-desc" style={{ marginTop: 8 }}>
+                {cms.selector_desc}
+              </p>
             </div>
 
-            <div className="lux-catalog-toolbar">
+            <div className="est-curr-toggle" role="tablist" aria-label="Вид выбора квартир">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectorView === "facade"}
+                className={selectorView === "facade" ? "active" : ""}
+                onClick={() => setSelectorView("facade")}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <Building2 size={14} /> Вид на фасаде
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectorView === "table"}
+                className={selectorView === "table" ? "active" : ""}
+                onClick={() => setSelectorView("table")}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <List size={14} /> Табличный вид ({freeUnits.length})
+              </button>
+            </div>
+          </div>
+
+          {selectorView === "facade" ? (
+            <div className="site-widget-shell">
+              <PublicViewer
+                data={data}
+                onDataChange={onDataChange}
+                notify={notify}
+                shortlistIds={shortlistIds}
+                onToggleShortlist={toggleShortlist}
+              />
+            </div>
+          ) : (
+            <div className="stage-enter">
+              <div className="lux-catalog-toolbar" style={{ marginBottom: 16 }}>
               <div className="lux-cat-filters">
                 {[0, 1, 2, 3].map((r) => (
                   <button
@@ -288,7 +308,6 @@ export const DeveloperSite: React.FC<Props> = ({
                 </select>
               </div>
             </div>
-          </div>
 
           <div className="dev-table-wrap">
             <table className="dev-catalog-table">
@@ -350,16 +369,18 @@ export const DeveloperSite: React.FC<Props> = ({
             </table>
           </div>
 
-          {filteredCatalog.length > visibleCount && (
-            <div className="lux-show-more-wrap">
-              <button
-                type="button"
-                className="est-pdf-btn"
-                style={{ maxWidth: 280 }}
-                onClick={() => setVisibleCount((n) => n + 10)}
-              >
-                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
-              </button>
+              {filteredCatalog.length > visibleCount && (
+                <div className="lux-show-more-wrap">
+                  <button
+                    type="button"
+                    className="est-pdf-btn"
+                    style={{ maxWidth: 280 }}
+                    onClick={() => setVisibleCount((n) => n + 10)}
+                  >
+                    Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
