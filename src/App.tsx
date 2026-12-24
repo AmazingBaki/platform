@@ -9,6 +9,7 @@ import {
   LogOut,
   ExternalLink,
   ArrowLeft,
+  Search,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
 import type { AppState, PublicProjectState } from "./types";
@@ -38,6 +39,22 @@ export const App: React.FC = () => {
   const [page, setPage] = useState<AdminPage>("dashboard");
   const [activeProjectId, setActiveProjectId] = useState<string>("");
   const [toast, setToast] = useState<string | null>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState("");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && viewMode === "admin" && state) {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        setCmdQuery("");
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewMode, state]);
 
   function notify(msg: string) {
     setToast(msg);
@@ -85,7 +102,68 @@ export const App: React.FC = () => {
     return (
       <>
         <PublicViewer data={publicData} onDataChange={setPublicData} notify={notify} />
-        {toast && <div className="toast-pill">{toast}</div>}
+        {cmdOpen && state && (
+        <div className="o2-modal-bg" onClick={() => setCmdOpen(false)}>
+          <div className="cmdk-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cmdk-input-wrap">
+              <Search size={16} />
+              <input
+                autoFocus
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Поиск квартиры (A-501), клиента или раздела..."
+              />
+            </div>
+            <div className="cmdk-list">
+              {state.units
+                .filter((u) => !cmdQuery || u.code.toLowerCase().includes(cmdQuery.toLowerCase()))
+                .slice(0, 5)
+                .map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    className="cmdk-row"
+                    onClick={() => {
+                      setActiveProjectId(u.project_id);
+                      setPage("chess");
+                      setCmdOpen(false);
+                    }}
+                  >
+                    <span className="mono">Кв. {u.code}</span>
+                    <span>{u.floor} эт. · {u.rooms}К · {u.area} м²</span>
+                    <strong className="mono">${u.price.toLocaleString("ru-RU")}</strong>
+                  </button>
+                ))}
+              {state.deals
+                .filter(
+                  (d) =>
+                    !cmdQuery ||
+                    d.client_name.toLowerCase().includes(cmdQuery.toLowerCase()) ||
+                    d.phone.includes(cmdQuery)
+                )
+                .slice(0, 4)
+                .map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className="cmdk-row"
+                    onClick={() => {
+                      setActiveProjectId(d.project_id);
+                      setPage("crm");
+                      setCmdOpen(false);
+                    }}
+                  >
+                    <span>Сделка: {d.client_name}</span>
+                    <span className="mono">{d.phone}</span>
+                    <strong className="mono">${d.budget.toLocaleString("ru-RU")}</strong>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast-pill">{toast}</div>}
       </>
     );
   }
@@ -102,7 +180,68 @@ export const App: React.FC = () => {
           notify={notify}
           onOpenCrm={() => setViewMode("admin")}
         />
-        {toast && <div className="toast-pill">{toast}</div>}
+        {cmdOpen && state && (
+        <div className="o2-modal-bg" onClick={() => setCmdOpen(false)}>
+          <div className="cmdk-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cmdk-input-wrap">
+              <Search size={16} />
+              <input
+                autoFocus
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Поиск квартиры (A-501), клиента или раздела..."
+              />
+            </div>
+            <div className="cmdk-list">
+              {state.units
+                .filter((u) => !cmdQuery || u.code.toLowerCase().includes(cmdQuery.toLowerCase()))
+                .slice(0, 5)
+                .map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    className="cmdk-row"
+                    onClick={() => {
+                      setActiveProjectId(u.project_id);
+                      setPage("chess");
+                      setCmdOpen(false);
+                    }}
+                  >
+                    <span className="mono">Кв. {u.code}</span>
+                    <span>{u.floor} эт. · {u.rooms}К · {u.area} м²</span>
+                    <strong className="mono">${u.price.toLocaleString("ru-RU")}</strong>
+                  </button>
+                ))}
+              {state.deals
+                .filter(
+                  (d) =>
+                    !cmdQuery ||
+                    d.client_name.toLowerCase().includes(cmdQuery.toLowerCase()) ||
+                    d.phone.includes(cmdQuery)
+                )
+                .slice(0, 4)
+                .map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className="cmdk-row"
+                    onClick={() => {
+                      setActiveProjectId(d.project_id);
+                      setPage("crm");
+                      setCmdOpen(false);
+                    }}
+                  >
+                    <span>Сделка: {d.client_name}</span>
+                    <span className="mono">{d.phone}</span>
+                    <strong className="mono">${d.budget.toLocaleString("ru-RU")}</strong>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast-pill">{toast}</div>}
       </>
     );
   }
@@ -159,9 +298,15 @@ export const App: React.FC = () => {
           <div className="brand-icon"><Building2 size={16} /></div>
           <div>
             <span className="brand-title">PlanFlow CRM</span>
-            <span className="brand-sub">{isAdmin ? "Админ-панель" : "Отдел продаж"}</span>
+            <span className="brand-sub">
+              {isAdmin ? "Админ-панель" : state.user.role === "broker" ? "Кабинет брокера" : "Отдел продаж"}
+            </span>
           </div>
         </div>
+
+        <button type="button" className="mini-btn" onClick={() => { setCmdOpen(true); setCmdQuery(""); }}>
+          <Search size={13} /> Быстрый поиск <span className="mono" style={{ marginLeft: "auto", opacity: 0.7 }}>Ctrl+K</span>
+        </button>
 
         <button type="button" className="mini-btn" onClick={() => setViewMode("site")}>
           <ArrowLeft size={13} /> Перейти на сайт ЖК
@@ -258,9 +403,70 @@ export const App: React.FC = () => {
           />
         )}
         {page === "team" && isAdmin && (
-          <TeamRoles state={state} onStateChange={setState} notify={notify} />
+          <TeamRoles state={state} activeProjectId={currentProjectId} onStateChange={setState} notify={notify} />
         )}
       </main>
+
+      {cmdOpen && state && (
+        <div className="o2-modal-bg" onClick={() => setCmdOpen(false)}>
+          <div className="cmdk-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cmdk-input-wrap">
+              <Search size={16} />
+              <input
+                autoFocus
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Поиск квартиры (A-501), клиента или раздела..."
+              />
+            </div>
+            <div className="cmdk-list">
+              {state.units
+                .filter((u) => !cmdQuery || u.code.toLowerCase().includes(cmdQuery.toLowerCase()))
+                .slice(0, 5)
+                .map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    className="cmdk-row"
+                    onClick={() => {
+                      setActiveProjectId(u.project_id);
+                      setPage("chess");
+                      setCmdOpen(false);
+                    }}
+                  >
+                    <span className="mono">Кв. {u.code}</span>
+                    <span>{u.floor} эт. · {u.rooms}К · {u.area} м²</span>
+                    <strong className="mono">${u.price.toLocaleString("ru-RU")}</strong>
+                  </button>
+                ))}
+              {state.deals
+                .filter(
+                  (d) =>
+                    !cmdQuery ||
+                    d.client_name.toLowerCase().includes(cmdQuery.toLowerCase()) ||
+                    d.phone.includes(cmdQuery)
+                )
+                .slice(0, 4)
+                .map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className="cmdk-row"
+                    onClick={() => {
+                      setActiveProjectId(d.project_id);
+                      setPage("crm");
+                      setCmdOpen(false);
+                    }}
+                  >
+                    <span>Сделка: {d.client_name}</span>
+                    <span className="mono">{d.phone}</span>
+                    <strong className="mono">${d.budget.toLocaleString("ru-RU")}</strong>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="toast-pill">{toast}</div>}
     </div>

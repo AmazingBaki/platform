@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowLeft, Calculator, Compass, X } from "lucide-react";
+import { ArrowLeft, Calculator, Compass, Heart, RotateCcw, Sun, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
@@ -8,6 +8,8 @@ interface Props {
   data: PublicProjectState;
   onDataChange: (next: PublicProjectState) => void;
   notify: (msg: string) => void;
+  shortlistIds?: string[];
+  onToggleShortlist?: (unitId: string) => void;
 }
 
 type Step = "facade" | "floor" | "unit";
@@ -104,7 +106,7 @@ const IndividualUnitBlueprint: React.FC<{ unit: Unit }> = ({ unit }) => {
   );
 };
 
-export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) => {
+export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify, shortlistIds = [], onToggleShortlist }) => {
   const { project } = data;
   const facadeArtboard = data.artboards.find((a) => a.kind === "masterplan") || data.artboards[0];
   const floorArtboards = data.artboards.filter((a) => a.kind === "floor").sort((a, b) => a.floor_number - b.floor_number);
@@ -118,6 +120,11 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
   const [attachedEstimate, setAttachedEstimate] = useState<EstimateSummary | null>(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
 
+  // Smart filters overlay (F1) + Floor zoom (D1)
+  const [filterRooms, setFilterRooms] = useState<number>(0);
+  const [filterMaxPrice, setFilterMaxPrice] = useState<number>(0);
+  const [floorZoom, setFloorZoom] = useState<number>(1);
+
   const [clientName, setClientName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -129,8 +136,17 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
   const hoveredUnit = hoveredUnitId ? unitMap.get(hoveredUnitId) || null : null;
   const selectedUnit = selectedUnitId ? unitMap.get(selectedUnitId) || null : null;
 
+  const hasActiveFilter = filterRooms > 0 || filterMaxPrice > 0;
+  function matchesFilter(u: Unit): boolean {
+    if (filterRooms > 0 && u.rooms !== filterRooms) return false;
+    if (filterMaxPrice > 0 && u.price > filterMaxPrice) return false;
+    return true;
+  }
+
+  const totalMatchingAvailable = data.units.filter((u) => u.status === "available" && matchesFilter(u)).length;
+
   function getFreeCountForFloor(floorNum: number): number {
-    return data.units.filter((u) => u.floor === floorNum && u.status === "available").length;
+    return data.units.filter((u) => u.floor === floorNum && u.status === "available" && matchesFilter(u)).length;
   }
 
   async function handleBooking(e: React.FormEvent) {
@@ -168,14 +184,36 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
     const facadeShapes = data.shapes.filter((s) => s.artboard_id === facadeArtboard.id && s.visible);
 
     return (
-      <div className="o2-facade-screen">
+      <div className="o2-facade-screen stage-enter">
         <img src={facadeArtboard.image_url} alt={facadeArtboard.name} className="o2-facade-bg" draggable={false} />
         <div className="o2-facade-vignette" aria-hidden="true" />
 
         <div className="o2-facade-top">
           <div className="o2-project-badge">{project.name}</div>
-          <p className="o2-facade-hint">Выберите этаж на фасаде или в списке ниже</p>
-          <div />
+          <div className="o2-smart-bar" role="group" aria-label="Умный фильтр по фасаду">
+            {[0, 1, 2, 3].map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`o2-sb-pill ${filterRooms === r ? "active" : ""}`}
+                onClick={() => setFilterRooms(r)}
+              >
+                {r === 0 ? "Все" : `${r}К`}
+              </button>
+            ))}
+            <select
+              className="o2-sb-select"
+              aria-label="Бюджет"
+              value={filterMaxPrice}
+              onChange={(e) => setFilterMaxPrice(Number(e.target.value))}
+            >
+              <option value={0}>Любой бюджет</option>
+              <option value={75000}>До $75 000</option>
+              <option value={105000}>До $105 000</option>
+              <option value={145000}>До $145 000</option>
+            </select>
+            <span className="o2-sb-count mono">Подходит: {totalMatchingAvailable}</span>
+          </div>
         </div>
 
         <svg
@@ -187,13 +225,15 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
             const targetFloor = data.artboards.find((a) => a.id === s.target_artboard_id);
             const flNum = targetFloor?.floor_number || 0;
             const isHot = hoveredFloorNum === flNum;
+            const floorMatches = getFreeCountForFloor(flNum);
+            const isDimmed = hasActiveFilter && floorMatches === 0;
             const polyStr = s.points.map(([x, y]) => `${x},${y}`).join(" ");
 
             return (
               <polygon
                 key={s.id}
                 points={polyStr}
-                className={`o2-floor-band ${isHot ? "hot" : ""}`}
+                className={`o2-floor-band ${isHot ? "hot" : ""} ${isDimmed ? "is-dimmed" : ""}`}
                 onMouseEnter={() => setHoveredFloorNum(flNum)}
                 onMouseLeave={() => setHoveredFloorNum(null)}
                 onClick={() => {
@@ -267,7 +307,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
     const floorShapes = data.shapes.filter((s) => s.artboard_id === activeFloor.id && s.visible);
 
     return (
-      <div className="o2-floor-screen">
+      <div className="o2-floor-screen stage-enter">
         <header className="o2-floor-header">
           <button
             type="button"
@@ -275,6 +315,7 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
             onClick={() => {
               setStep("facade");
               setHoveredUnitId(null);
+              setFloorZoom(1);
             }}
           >
             <ArrowLeft size={15} /> К выбору этажа
@@ -299,12 +340,32 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
             </div>
           </div>
 
-          <span className="muted small">{project.name}</span>
+          <div className="o2-zoom-bar" aria-label="Масштаб плана">
+            <button type="button" onClick={() => setFloorZoom((z) => Math.max(1, +(z - 0.2).toFixed(1)))} title="Уменьшить">
+              <ZoomOut size={14} />
+            </button>
+            <span className="mono">{Math.round(floorZoom * 100)}%</span>
+            <button type="button" onClick={() => setFloorZoom((z) => Math.min(1.8, +(z + 0.2).toFixed(1)))} title="Увеличить">
+              <ZoomIn size={14} />
+            </button>
+            {floorZoom > 1 && (
+              <button type="button" onClick={() => setFloorZoom(1)} title="Сбросить масштаб">
+                <RotateCcw size={13} />
+              </button>
+            )}
+          </div>
         </header>
 
         <div className="o2-floor-body">
           <div className="o2-floor-canvas-area">
-            <div className="o2-blueprint-frame" style={{ aspectRatio: `${activeFloor.width} / ${activeFloor.height}` }}>
+            <div
+              className="o2-blueprint-frame"
+              style={{
+                aspectRatio: `${activeFloor.width} / ${activeFloor.height}`,
+                transform: `scale(${floorZoom})`,
+                transformOrigin: "center center",
+              }}
+            >
               <img src={activeFloor.image_url} alt={activeFloor.name} className="o2-blueprint-img" draggable={false} />
               <svg viewBox={`0 0 ${activeFloor.width} ${activeFloor.height}`} preserveAspectRatio="none" className="o2-blueprint-svg">
                 {floorShapes.map((s) => {
@@ -315,12 +376,13 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
                   const cy = s.points.reduce((a, p) => a + p[1], 0) / s.points.length;
                   const isSold = u.status === "sold";
                   const isReserved = u.status === "reserved";
+                  const isDimmed = hasActiveFilter && !matchesFilter(u);
                   const badgeColor = isSold ? "#94A3B8" : isReserved ? "#CFA255" : u.rooms >= 3 ? "#2563EB" : "#1E7E5A";
 
                   return (
                     <g
                       key={s.id}
-                      className={`o2-apt-poly status-${u.status}`}
+                      className={`o2-apt-poly status-${u.status} ${isDimmed ? "is-dimmed" : ""}`}
                       onMouseEnter={() => setHoveredUnitId(u.id)}
                       onMouseLeave={() => setHoveredUnitId(null)}
                       onClick={() => {
@@ -358,6 +420,13 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
 
           <aside className="o2-floor-sidebar">
             <CompassRose />
+            <div className="o2-sun-card">
+              <div className="o2-sun-top">
+                <Sun size={14} />
+                <strong>{hoveredUnit ? `Окна: ${hoveredUnit.orientation || "Юг"}` : "Ориентация и вид"}</strong>
+              </div>
+              <p>{hoveredUnit ? hoveredUnit.view_label || hoveredUnit.notes : "Наведите на квартиру, чтобы увидеть инсоляцию и вид из окон"}</p>
+            </div>
             <div className="o2-metrics-stack">
               <div className="o2-metric-row"><span>Подъезд</span><strong>{hoveredUnit ? hoveredUnit.building : "—"}</strong></div>
               <div className="o2-metric-row"><span>№ квартиры</span><strong>{hoveredUnit ? hoveredUnit.code : "—"}</strong></div>
@@ -382,8 +451,10 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
     const breakdown = getRoomBreakdown(selectedUnit);
     const wingIdx = Number(selectedUnit.code.slice(-1)) || 1;
 
+    const isShortlisted = shortlistIds.includes(selectedUnit.id);
+
     return (
-      <div className="o2-unit-screen">
+      <div className="o2-unit-screen stage-enter">
         <header className="o2-unit-header">
           <button type="button" className="o2-back-btn gold" onClick={() => setStep("floor")}>
             <ArrowLeft size={15} /> Назад к этажу {selectedUnit.floor}
@@ -479,7 +550,28 @@ export const PublicViewer: React.FC<Props> = ({ data, onDataChange, notify }) =>
               <small className="mono">{formatMoney(selectedUnit.price_per_m2)} / м²</small>
             </div>
 
+            {selectedUnit.view_label && (
+              <div className="o2-sun-card">
+                <div className="o2-sun-top">
+                  <Sun size={14} />
+                  <strong>Окна: {selectedUnit.orientation || "Юг"}</strong>
+                </div>
+                <p>{selectedUnit.view_label}</p>
+              </div>
+            )}
+
             {selectedUnit.notes && <p className="o2-us-notes">{selectedUnit.notes}</p>}
+
+            {onToggleShortlist && (
+              <button
+                type="button"
+                className={`o2-outline-cta ${isShortlisted ? "active-heart" : ""}`}
+                onClick={() => onToggleShortlist(selectedUnit.id)}
+              >
+                <Heart size={15} fill={isShortlisted ? "currentColor" : "none"} />
+                {isShortlisted ? "В подборке сравнения" : "Добавить в сравнение"}
+              </button>
+            )}
 
             <button
               type="button"

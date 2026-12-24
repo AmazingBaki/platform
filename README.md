@@ -1,20 +1,56 @@
-# PlanFlow CRM
+# PlanFlow CRM — Interactive Floorplan & Real Estate Sales Platform
 
-Interactive real-estate selector (facade -> floor plan -> individual apartment layout) combined with a visual vector map editor and a live SQLite Sales CRM.
+Полноценная PropTech-платформа для застройщиков и отделов продаж недвижимости:
+публичный сайт жилого комплекса с 3-шаговым выбором квартиры (фасад → план этажа → карточка квартиры), онлайн-калькулятором сметы и ремонта, встраиваемым виджетом (`embed.js`) и встроенной CRM на **PostgreSQL**.
 
-## Key Modules
-- **3-Step Buyer Showcase**: Full-viewport photorealistic building facade with interactive floor bands -> white architectural CAD floor plan -> individual apartment layout, room breakdown, key-plan, and pre-filled booking modal.
-- **Visual Map Editor**: Multi-level artboards, custom image upload, interactive SVG polygon/rectangle/pin drawing with draggable vertices, layer management, and 1-to-1 CRM unit linking.
-- **Sales CRM Kanban**: 5-stage pipeline (`New -> Viewing -> Reserved -> Contract -> Paid`) with drag-and-drop and automatic apartment status synchronization across all plans.
-- **Chessboard & Analytics**: Developer chessboard by floor, instant unit status switching, and live sales KPIs.
+## Возможности
 
-## Tech Stack
-- **Frontend**: React 19, TypeScript, Vite, Lucide Icons
-- **Backend**: Node.js 24 (`node:http` + built-in `node:sqlite`)
+### Публичный сайт и Embed-виджет (`/` и `/?embed=<slug>`)
+- **3-шаговый выбор квартиры**: интерактивный фасад с подсветкой этажей → план этажа с мебелью, масштабированием (Zoom) и полигонами квартир → карточка квартиры (`3D Рендер`, `2D Планировка`, `Экспликация комнат`, `Смета и ремонт`).
+- **Умные фильтры поверх фасада и плана**: фильтрация по комнатности и бюджету в реальном времени.
+- **Сравнение и персональная подборка (Shortlist)**: избранное до 3 квартир, таблица сравнения бок о бок с подсветкой лучших параметров и ссылка `/?shortlist=...` для отправки семье.
+- **Онлайн-смета покупки и ремонта**: выбор пакета отделки (ПСО / White Box / Под ключ / Премиум), доп. опции (паркинг, кладовая, «Умный дом», ДДУ), рассрочка 0% / 100% оплата (−5%) / ипотека 14%, конвертация USD ↔ KGS и печать в PDF.
+- **Локация и окружение**: интерактивная карта инфраструктуры с фильтрами пешей доступности.
+- **Встраивание на любой сайт**: `<iframe>` и `<script src="/embed.js">` без админ-интерфейса.
 
-## Run Locally
+### Админка и CRM продаж (`/?admin=1`)
+- **RBAC (3 роли)**: Администратор, Менеджер продаж, Брокер / Партнёр АН (`scrypt` + `timingSafeEqual`, сессии с TTL 7 дней).
+- **Редактор планов (Map Editor)**: рисование полигонов, прямоугольников и пинов поверх загруженных фасадов и планов этажей, привязка к квартирам CRM.
+- **CRM-воронка (Kanban)**: перетаскивание сделок, карточка клиента, генерация коммерческого предложения (КП) в PDF и экспорт в Excel (`.csv`).
+- **Шахматка и динамическое ценообразование**: смена статусов в 1 клик, автоматический таймер броней (`TTL 48ч`), массовая переоценка свободных квартир по правилам (комнатность, этажи, %) и экспорт шахматки в Excel (`.csv`).
+- **Дашборд и уведомления**: воронка конверсии по этапам, темп реализации, истекающие брони, быстрый поиск `Ctrl+K` и интеграция с Telegram-ботом.
+
+## Стек
+
+- **Frontend**: React 19, TypeScript, Vite 6, Lucide Icons
+- **Backend**: Node.js (native HTTP), `pg` (`pg.Pool`), транзакции PostgreSQL
+- **Database**: PostgreSQL 16 (Docker Compose)
+
+## Быстрый запуск локально
+
 ```bash
+# 1. Скопируйте переменные окружения
+cp .env.example .env
+
+# 2. Поднимите PostgreSQL в Docker
+docker compose up -d
+
+# 3. Установите зависимости
 npm install
-npm run server   # Starts SQLite API on http://127.0.0.1:4180
-npm run dev      # Starts frontend on http://localhost:5174
+
+# 4. Запустите API-сервер (порт 4180)
+npm run server
+
+# 5. В отдельном терминале запустите фронтенд (порт 5174)
+npm run dev
 ```
+
+После запуска:
+- Сайт застройщика: `http://localhost:5174/`
+- Админка / CRM: `http://localhost:5174/?admin=1`
+- Чистый Embed-виджет: `http://localhost:5174/?embed=alatoo`
+
+### Демо-аккаунты (создаются автоматически при первом старте)
+- Администратор: `admin@planflow.kg` / `admin123`
+- Менеджер продаж: `manager@planflow.kg` / `manager123`
+- Брокер / Партнёр АН: `broker@planflow.kg` / `broker123`

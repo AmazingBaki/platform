@@ -5,9 +5,12 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'manager' CHECK (role IN ('admin', 'manager')),
+  role TEXT NOT NULL DEFAULT 'manager' CHECK (role IN ('admin', 'manager', 'broker')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin', 'manager', 'broker'));
 
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
@@ -26,8 +29,13 @@ CREATE TABLE IF NOT EXISTS projects (
   delivery_date TEXT NOT NULL DEFAULT 'IV кв. 2026',
   floors_count INTEGER NOT NULL DEFAULT 6,
   accent_color TEXT NOT NULL DEFAULT '#CFA255',
+  telegram_bot_token TEXT NOT NULL DEFAULT '',
+  telegram_chat_id TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS telegram_bot_token TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS telegram_chat_id TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS artboards (
   id TEXT PRIMARY KEY,
@@ -52,8 +60,15 @@ CREATE TABLE IF NOT EXISTS units (
   price_per_m2 DOUBLE PRECISION NOT NULL DEFAULT 1350,
   price DOUBLE PRECISION NOT NULL DEFAULT 81000,
   status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'reserved', 'sold')),
+  reserved_until TIMESTAMPTZ,
+  orientation TEXT NOT NULL DEFAULT 'Юг',
+  view_label TEXT NOT NULL DEFAULT 'Вид на горы Ала-Тоо · Солнце 10:00–17:00',
   notes TEXT NOT NULL DEFAULT ''
 );
+
+ALTER TABLE units ADD COLUMN IF NOT EXISTS reserved_until TIMESTAMPTZ;
+ALTER TABLE units ADD COLUMN IF NOT EXISTS orientation TEXT NOT NULL DEFAULT 'Юг';
+ALTER TABLE units ADD COLUMN IF NOT EXISTS view_label TEXT NOT NULL DEFAULT 'Вид на горы Ала-Тоо · Солнце 10:00–17:00';
 
 CREATE TABLE IF NOT EXISTS shapes (
   id TEXT PRIMARY KEY,
@@ -87,5 +102,6 @@ CREATE TABLE IF NOT EXISTS deals (
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_artboards_project ON artboards(project_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_units_project_floor ON units(project_id, floor, code);
+CREATE INDEX IF NOT EXISTS idx_units_reserved_until ON units(reserved_until) WHERE status = 'reserved';
 CREATE INDEX IF NOT EXISTS idx_shapes_artboard ON shapes(artboard_id);
 CREATE INDEX IF NOT EXISTS idx_deals_project_stage ON deals(project_id, stage, created_at DESC);

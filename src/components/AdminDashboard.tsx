@@ -29,6 +29,16 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
   // Floor breakdown for visual chart
   const floors = Array.from(new Set(state.units.map((u) => u.floor))).sort((a, b) => a - b);
 
+  // Conversion funnel & expiring bookings (D5 + F3)
+  const totalDealsCount = Math.max(1, state.deals.length);
+  const expiringBookings = reservedUnits
+    .filter((u) => Boolean(u.reserved_until))
+    .map((u) => ({
+      unit: u,
+      hoursLeft: Math.max(0, Math.round((new Date(u.reserved_until!).getTime() - Date.now()) / 3600000)),
+    }))
+    .sort((a, b) => a.hoursLeft - b.hoursLeft);
+
   const projMap = new Map(state.projects.map((p) => [p.id, p]));
   const unitMap = new Map(state.units.map((u) => [u.id, u]));
 
@@ -39,7 +49,9 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
           <h1>Дашборд продаж</h1>
           <p className="muted">
             Сводка по объектам, встроенным виджетам и воронке · Роль:{" "}
-            <strong>{state.user.role === "admin" ? "Администратор" : "Менеджер продаж"}</strong>
+            <strong>
+              {state.user.role === "admin" ? "Администратор" : state.user.role === "broker" ? "Брокер / Партнёр АН" : "Менеджер продаж"}
+            </strong>
           </p>
         </div>
         <div className="dash-head-actions">
@@ -152,6 +164,57 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
               <div><span>Свободно</span><strong className="mono">{availUnits.length} кв.</strong></div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* CONVERSION FUNNEL & EXPIRING BOOKINGS (D5 + F3) */}
+      <div className="dash-charts-row" style={{ marginBottom: 18 }}>
+        <div className="panel dash-card">
+          <div className="panel-head">
+            <span className="panel-title">Воронка конверсии по этапам</span>
+            <span className="mono small muted">Темп реализации: {occupiedPct}%</span>
+          </div>
+          <div className="funnel-bars">
+            {DEAL_STAGES.map((st) => {
+              const cnt = state.deals.filter((d) => d.stage === st.key).length;
+              const pct = Math.round((cnt / totalDealsCount) * 100);
+              return (
+                <div key={st.key} className="funnel-row">
+                  <div className="funnel-lbl">
+                    <span>{st.label}</span>
+                    <strong className="mono">{cnt} ({pct}%)</strong>
+                  </div>
+                  <div className="funnel-track">
+                    <div className="funnel-fill" style={{ width: `${Math.max(4, pct)}%`, background: st.color }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="panel dash-card">
+          <div className="panel-head">
+            <span className="panel-title">Таймер броней (TTL 48ч)</span>
+            <span className="mono small muted">{expiringBookings.length} актив.</span>
+          </div>
+          {expiringBookings.length === 0 ? (
+            <p className="muted small">Активных временных броней сейчас нет.</p>
+          ) : (
+            <div className="dash-table">
+              {expiringBookings.slice(0, 5).map(({ unit, hoursLeft }) => (
+                <div key={unit.id} className="dash-row">
+                  <div>
+                    <strong>Кв. {unit.code}</strong>
+                    <div className="small muted">{unit.floor} эт. · {unit.area} м²</div>
+                  </div>
+                  <span className="mono" style={{ color: hoursLeft <= 12 ? "#DC2626" : "#B45309", fontWeight: 600 }}>
+                    осталось {hoursLeft} ч
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

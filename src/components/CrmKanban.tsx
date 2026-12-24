@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Phone, ArrowRight, Trash2, X, Search } from "lucide-react";
+import { Plus, Phone, ArrowRight, Trash2, X, Search, FileDown, FileSpreadsheet } from "lucide-react";
 import { api } from "../api";
 import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Deal, type DealStage } from "../types";
 
@@ -120,6 +120,65 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
     }
   }
 
+  function escapeHtml(val: unknown): string {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function printDealProposal(deal: Deal) {
+    const u = deal.unit_id ? unitMap.get(deal.unit_id) : null;
+    const proj = state.projects.find((p) => p.id === deal.project_id);
+    const win = window.open("", "_blank", "width=820,height=900");
+    if (!win) return;
+    win.opener = null;
+    const today = new Date().toLocaleDateString("ru-RU");
+    win.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8" />
+<title>Коммерческое предложение — ${escapeHtml(proj?.name || "ЖК")}</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#14161A;margin:40px;line-height:1.5}
+  .head{display:flex;justify-content:space-between;border-bottom:2px solid #14161A;padding-bottom:14px;margin-bottom:24px}
+  h1{margin:0;font-size:24px} .sub{color:#6B7280;font-size:13px}
+  .box{background:#F6F5F1;border:1px solid #E5E2DA;border-radius:10px;padding:16px 20px;margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+  .grid div{background:#fff;border:1px solid #E5E2DA;border-radius:8px;padding:10px}
+  .grid span{display:block;font-size:11px;color:#6B7280} .grid strong{font-size:15px}
+  .price{background:#14161A;color:#fff;padding:18px 20px;border-radius:10px;display:flex;justify-content:space-between;align-items:center}
+  .price strong{font-size:24px;font-family:monospace;color:#E4C382}
+</style></head><body>
+  <div class="head">
+    <div><div class="sub">Персональное коммерческое предложение</div><h1>${escapeHtml(proj?.name || "Жилой комплекс")}</h1></div>
+    <div class="sub" style="text-align:right">Дата: ${escapeHtml(today)}<br/>Менеджер: ${escapeHtml(deal.manager)}</div>
+  </div>
+  <div class="box">
+    <strong>Клиент:</strong> ${escapeHtml(deal.client_name)} · ${escapeHtml(deal.phone || deal.email)}<br/>
+    <strong>Адрес объекта:</strong> ${escapeHtml(proj?.address || "")} · Сдача: ${escapeHtml(proj?.delivery_date || "")}
+  </div>
+  ${u ? `<div class="grid">
+    <div><span>Квартира</span><strong>№ ${escapeHtml(u.code)}</strong></div>
+    <div><span>Этаж</span><strong>${escapeHtml(u.floor)}</strong></div>
+    <div><span>Комнат</span><strong>${escapeHtml(u.rooms)}</strong></div>
+    <div><span>Площадь</span><strong>${escapeHtml(u.area)} м²</strong></div>
+  </div>` : ""}
+  <div class="price"><span>Итоговая стоимость по предложению</span><strong>${escapeHtml(formatMoney(deal.budget || u?.price || 0))}</strong></div>
+  ${deal.notes ? `<div class="box" style="margin-top:18px"><strong>Детали расчёта и условия:</strong><pre style="white-space:pre-wrap;font-family:inherit;margin:8px 0 0">${escapeHtml(deal.notes)}</pre></div>` : ""}
+  <script>window.onload=function(){window.print();};</script>
+</body></html>`);
+    win.document.close();
+  }
+
+  async function handleExportDeals() {
+    try {
+      await api.downloadExportCsv("deals", projectId);
+      notify("Сделки экспортированы в CSV для Excel");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Ошибка экспорта");
+    }
+  }
+
   return (
     <div className="crm-shell">
       <div className="crm-header">
@@ -147,6 +206,9 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
             <option value="Telegram">Telegram</option>
             <option value="Звонок">Звонок</option>
           </select>
+          <button type="button" className="mini-btn" onClick={handleExportDeals}>
+            <FileSpreadsheet size={14} /> Excel (.csv)
+          </button>
           <button type="button" className="btn-accent" onClick={() => setShowNew(true)}>
             <Plus size={15} /> Новая сделка
           </button>
@@ -158,7 +220,66 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
           const items = filteredDeals.filter((d) => d.stage === stage.key);
           const total = items.reduce((sum, d) => sum + Number(d.budget || 0), 0);
 
-          return (
+          function escapeHtml(val: unknown): string {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function printDealProposal(deal: Deal) {
+    const u = deal.unit_id ? unitMap.get(deal.unit_id) : null;
+    const proj = state.projects.find((p) => p.id === deal.project_id);
+    const win = window.open("", "_blank", "width=820,height=900");
+    if (!win) return;
+    win.opener = null;
+    const today = new Date().toLocaleDateString("ru-RU");
+    win.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8" />
+<title>Коммерческое предложение — ${escapeHtml(proj?.name || "ЖК")}</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#14161A;margin:40px;line-height:1.5}
+  .head{display:flex;justify-content:space-between;border-bottom:2px solid #14161A;padding-bottom:14px;margin-bottom:24px}
+  h1{margin:0;font-size:24px} .sub{color:#6B7280;font-size:13px}
+  .box{background:#F6F5F1;border:1px solid #E5E2DA;border-radius:10px;padding:16px 20px;margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+  .grid div{background:#fff;border:1px solid #E5E2DA;border-radius:8px;padding:10px}
+  .grid span{display:block;font-size:11px;color:#6B7280} .grid strong{font-size:15px}
+  .price{background:#14161A;color:#fff;padding:18px 20px;border-radius:10px;display:flex;justify-content:space-between;align-items:center}
+  .price strong{font-size:24px;font-family:monospace;color:#E4C382}
+</style></head><body>
+  <div class="head">
+    <div><div class="sub">Персональное коммерческое предложение</div><h1>${escapeHtml(proj?.name || "Жилой комплекс")}</h1></div>
+    <div class="sub" style="text-align:right">Дата: ${escapeHtml(today)}<br/>Менеджер: ${escapeHtml(deal.manager)}</div>
+  </div>
+  <div class="box">
+    <strong>Клиент:</strong> ${escapeHtml(deal.client_name)} · ${escapeHtml(deal.phone || deal.email)}<br/>
+    <strong>Адрес объекта:</strong> ${escapeHtml(proj?.address || "")} · Сдача: ${escapeHtml(proj?.delivery_date || "")}
+  </div>
+  ${u ? `<div class="grid">
+    <div><span>Квартира</span><strong>№ ${escapeHtml(u.code)}</strong></div>
+    <div><span>Этаж</span><strong>${escapeHtml(u.floor)}</strong></div>
+    <div><span>Комнат</span><strong>${escapeHtml(u.rooms)}</strong></div>
+    <div><span>Площадь</span><strong>${escapeHtml(u.area)} м²</strong></div>
+  </div>` : ""}
+  <div class="price"><span>Итоговая стоимость по предложению</span><strong>${escapeHtml(formatMoney(deal.budget || u?.price || 0))}</strong></div>
+  ${deal.notes ? `<div class="box" style="margin-top:18px"><strong>Детали расчёта и условия:</strong><pre style="white-space:pre-wrap;font-family:inherit;margin:8px 0 0">${escapeHtml(deal.notes)}</pre></div>` : ""}
+  <script>window.onload=function(){window.print();};</script>
+</body></html>`);
+    win.document.close();
+  }
+
+  async function handleExportDeals() {
+    try {
+      await api.downloadExportCsv("deals", projectId);
+      notify("Сделки экспортированы в CSV для Excel");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Ошибка экспорта");
+    }
+  }
+
+  return (
             <div
               key={stage.key}
               className="kanban-col"
@@ -183,7 +304,66 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
                   const unit = d.unit_id ? unitMap.get(d.unit_id) : null;
                   const nextStage = DEAL_STAGES[sIdx + 1];
 
-                  return (
+                  function escapeHtml(val: unknown): string {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function printDealProposal(deal: Deal) {
+    const u = deal.unit_id ? unitMap.get(deal.unit_id) : null;
+    const proj = state.projects.find((p) => p.id === deal.project_id);
+    const win = window.open("", "_blank", "width=820,height=900");
+    if (!win) return;
+    win.opener = null;
+    const today = new Date().toLocaleDateString("ru-RU");
+    win.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8" />
+<title>Коммерческое предложение — ${escapeHtml(proj?.name || "ЖК")}</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#14161A;margin:40px;line-height:1.5}
+  .head{display:flex;justify-content:space-between;border-bottom:2px solid #14161A;padding-bottom:14px;margin-bottom:24px}
+  h1{margin:0;font-size:24px} .sub{color:#6B7280;font-size:13px}
+  .box{background:#F6F5F1;border:1px solid #E5E2DA;border-radius:10px;padding:16px 20px;margin-bottom:18px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+  .grid div{background:#fff;border:1px solid #E5E2DA;border-radius:8px;padding:10px}
+  .grid span{display:block;font-size:11px;color:#6B7280} .grid strong{font-size:15px}
+  .price{background:#14161A;color:#fff;padding:18px 20px;border-radius:10px;display:flex;justify-content:space-between;align-items:center}
+  .price strong{font-size:24px;font-family:monospace;color:#E4C382}
+</style></head><body>
+  <div class="head">
+    <div><div class="sub">Персональное коммерческое предложение</div><h1>${escapeHtml(proj?.name || "Жилой комплекс")}</h1></div>
+    <div class="sub" style="text-align:right">Дата: ${escapeHtml(today)}<br/>Менеджер: ${escapeHtml(deal.manager)}</div>
+  </div>
+  <div class="box">
+    <strong>Клиент:</strong> ${escapeHtml(deal.client_name)} · ${escapeHtml(deal.phone || deal.email)}<br/>
+    <strong>Адрес объекта:</strong> ${escapeHtml(proj?.address || "")} · Сдача: ${escapeHtml(proj?.delivery_date || "")}
+  </div>
+  ${u ? `<div class="grid">
+    <div><span>Квартира</span><strong>№ ${escapeHtml(u.code)}</strong></div>
+    <div><span>Этаж</span><strong>${escapeHtml(u.floor)}</strong></div>
+    <div><span>Комнат</span><strong>${escapeHtml(u.rooms)}</strong></div>
+    <div><span>Площадь</span><strong>${escapeHtml(u.area)} м²</strong></div>
+  </div>` : ""}
+  <div class="price"><span>Итоговая стоимость по предложению</span><strong>${escapeHtml(formatMoney(deal.budget || u?.price || 0))}</strong></div>
+  ${deal.notes ? `<div class="box" style="margin-top:18px"><strong>Детали расчёта и условия:</strong><pre style="white-space:pre-wrap;font-family:inherit;margin:8px 0 0">${escapeHtml(deal.notes)}</pre></div>` : ""}
+  <script>window.onload=function(){window.print();};</script>
+</body></html>`);
+    win.document.close();
+  }
+
+  async function handleExportDeals() {
+    try {
+      await api.downloadExportCsv("deals", projectId);
+      notify("Сделки экспортированы в CSV для Excel");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Ошибка экспорта");
+    }
+  }
+
+  return (
                     <div
                       key={d.id}
                       className="deal-card"
@@ -305,7 +485,10 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
                 onChange={(e) => setActiveDeal({ ...activeDeal, notes: e.target.value })}
               />
             </label>
-            <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: "auto" }}>
+              <button type="button" className="est-pdf-btn" onClick={() => printDealProposal(activeDeal)}>
+                <FileDown size={15} /> Сформировать КП (PDF)
+              </button>
               <button type="submit" className="btn-accent full">Сохранить изменения</button>
             </div>
           </form>

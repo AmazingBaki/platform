@@ -78,4 +78,35 @@ export const api = {
   updateDeal: (id: string, data: Partial<Deal>) =>
     req<AppState>(`/api/deals/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteDeal: (id: string) => req<AppState>(`/api/deals/${id}`, { method: "DELETE" }),
+
+  // Dynamic Repricing, Telegram & CSV Export
+  repriceUnits: (data: {
+    project_id: string;
+    rooms?: number;
+    min_floor?: number;
+    max_floor?: number;
+    percent?: number;
+    delta_per_m2?: number;
+  }) => req<AppState & { updated_count: number }>("/api/units/reprice", { method: "POST", body: JSON.stringify(data) }),
+
+  updateProjectTelegram: (projectId: string, data: { telegram_bot_token: string; telegram_chat_id: string }) =>
+    req<AppState>(`/api/projects/${projectId}/telegram`, { method: "PATCH", body: JSON.stringify(data) }),
+
+  testProjectTelegram: (projectId: string) =>
+    req<{ ok: boolean; sent: boolean; message: string }>(`/api/projects/${projectId}/telegram/test`, { method: "POST" }),
+
+  downloadExportCsv: async (kind: "chessboard" | "deals", projectId: string) => {
+    const token = getStoredToken();
+    const res = await fetch(`/api/export/${kind}.csv?project_id=${encodeURIComponent(projectId)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error(`Ошибка экспорта (HTTP ${res.status})`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `planflow-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
 };

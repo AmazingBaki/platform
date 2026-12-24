@@ -1,9 +1,17 @@
-import React, { useState } from "react";
-import { ArrowDown, ArrowUpRight, Lock, MapPin, Phone, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowDown, ArrowUpRight, Heart, Lock, MapPin, Phone, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
+import { CompareDrawer } from "./CompareDrawer";
+import { LocationMap } from "./LocationMap";
+
+const ARCH_GALLERY = [
+  { id: "interior", label: "Интерьер", src: "/interior.jpg", caption: "Панорамная гостиная с тёплым травертином и потолками 3.10 м" },
+  { id: "facade", label: "Фасад", src: "/facade.jpg", caption: "Шестиэтажный клубный фасад из натурального травертина и бронзы" },
+  { id: "plan3d", label: "3D-планировка", src: "/unit-3d.jpg", caption: "Функциональное зонирование без лишних коридоров и тёмных углов" },
+];
 
 interface Props {
   data: PublicProjectState;
@@ -22,6 +30,41 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
   // Catalog filter
   const [catRooms, setCatRooms] = useState<number>(0);
   const catalogUnits = freeUnits.filter((u) => (catRooms === 0 ? true : u.rooms === catRooms)).slice(0, 6);
+
+  // Architecture gallery (D2)
+  const [galleryIdx, setGalleryIdx] = useState<number>(0);
+
+  // Favorites / Compare Shortlist with URL sharing (?shortlist=...) (F2)
+  const [shortlistIds, setShortlistIds] = useState<string[]>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("shortlist");
+    if (fromUrl) return fromUrl.split(",").filter(Boolean).slice(0, 3);
+    try {
+      const saved = JSON.parse(localStorage.getItem("planflow_shortlist") || "[]");
+      return Array.isArray(saved) ? saved.slice(0, 3) : [];
+    } catch {
+      return [];
+    }
+  });
+  const openedViaShareLink = Boolean(new URLSearchParams(window.location.search).get("shortlist"));
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("planflow_shortlist", JSON.stringify(shortlistIds));
+    } catch {}
+  }, [shortlistIds]);
+
+  function toggleShortlist(unitId: string) {
+    setShortlistIds((prev) => {
+      if (prev.includes(unitId)) return prev.filter((id) => id !== unitId);
+      if (prev.length >= 3) {
+        notify("Для сравнения можно выбрать максимум 3 квартиры");
+        return prev;
+      }
+      notify("Квартира добавлена в подборку сравнения");
+      return [...prev, unitId];
+    });
+  }
 
   // Full Estimate Calculator state
   const [estimateUnitId, setEstimateUnitId] = useState<string>(freeUnits[0]?.id || units[0]?.id || "");
@@ -81,6 +124,7 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               <a href="#catalog">Планировки</a>
               <a href="#calculator">Расчёт сметы</a>
               <a href="#architecture">Архитектура</a>
+              <a href="#location">Локация</a>
             </nav>
 
             <div className="lux-nav-right">
@@ -139,7 +183,13 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
           </div>
 
           <div className="site-widget-shell">
-            <PublicViewer data={data} onDataChange={onDataChange} notify={notify} />
+            <PublicViewer
+              data={data}
+              onDataChange={onDataChange}
+              notify={notify}
+              shortlistIds={shortlistIds}
+              onToggleShortlist={toggleShortlist}
+            />
           </div>
         </div>
       </section>
@@ -171,9 +221,19 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               <div key={u.id} className="lux-apt-card">
                 <div className="lac-top">
                   <span className="mono lac-code">Кв. {u.code}</span>
-                  <span className="lac-status" style={{ color: STATUS_META[u.status].color }}>
-                    ● {STATUS_META[u.status].label}
-                  </span>
+                  <div className="lac-top-right">
+                    <span className="lac-status" style={{ color: STATUS_META[u.status].color }}>
+                      ● {STATUS_META[u.status].label}
+                    </span>
+                    <button
+                      type="button"
+                      className={`lac-heart-btn ${shortlistIds.includes(u.id) ? "active" : ""}`}
+                      onClick={() => toggleShortlist(u.id)}
+                      title={shortlistIds.includes(u.id) ? "Убрать из сравнения" : "Добавить в сравнение"}
+                    >
+                      <Heart size={14} fill={shortlistIds.includes(u.id) ? "currentColor" : "none"} />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Photorealistic 3D apartment thumbnail */}
@@ -258,7 +318,22 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
         <div className="site-wrap">
           <div className="lux-editorial-grid">
             <div className="lux-ed-photo">
-              <img src="/interior.jpg" alt="Интерьер квартиры с панорамными окнами" />
+              <img src={ARCH_GALLERY[galleryIdx].src} alt={ARCH_GALLERY[galleryIdx].caption} />
+              <div className="lux-gallery-bar">
+                <div className="lux-gallery-tabs">
+                  {ARCH_GALLERY.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={galleryIdx === idx ? "active" : ""}
+                      onClick={() => setGalleryIdx(idx)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <p>{ARCH_GALLERY[galleryIdx].caption}</p>
+              </div>
             </div>
             <div className="lux-ed-copy">
               <h2>Дом, который красиво стареет</h2>
@@ -284,6 +359,21 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
           </div>
         </div>
       </section>
+
+      {/* INTERACTIVE LOCATION & INFRASTRUCTURE MAP (D3) */}
+      <LocationMap projectName={project.name} address={project.address} />
+
+      {/* SHORTLIST & SIDE-BY-SIDE COMPARISON (F2) */}
+      <CompareDrawer
+        project={project}
+        units={units}
+        shortlistIds={shortlistIds}
+        onToggleUnit={toggleShortlist}
+        onClear={() => setShortlistIds([])}
+        onSelectForEstimate={(u) => setEstimateUnitId(u.id)}
+        notify={notify}
+        initialOpen={openedViaShareLink}
+      />
 
       {/* SALES OFFICE & FOOTER */}
       <footer className="lux-footer">

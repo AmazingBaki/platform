@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, TrendingUp, Building2, CheckCircle2, Clock } from "lucide-react";
+import { Plus, TrendingUp, Building2, CheckCircle2, Clock, FileSpreadsheet, SlidersHorizontal } from "lucide-react";
 import { api } from "../api";
 import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Unit, type UnitStatus } from "../types";
 
@@ -17,6 +17,11 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
   const isAdmin = state.user.role === "admin";
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [showReprice, setShowReprice] = useState(false);
+  const [rpRooms, setRpRooms] = useState(0);
+  const [rpMinFloor, setRpMinFloor] = useState(2);
+  const [rpMaxFloor, setRpMaxFloor] = useState(6);
+  const [rpPercent, setRpPercent] = useState(5);
   const [newCode, setNewCode] = useState("A-401");
   const [newFloor, setNewFloor] = useState(4);
   const [newRooms, setNewRooms] = useState(2);
@@ -38,27 +43,62 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
   // Group units by floor descending (like real estate chessboard)
   const floors = Array.from(new Set(projUnits.map((u) => u.floor))).sort((a, b) => b - a);
 
+  async function handleReprice(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const res = await api.repriceUnits({
+        project_id: projectId,
+        rooms: rpRooms,
+        min_floor: rpMinFloor,
+        max_floor: rpMaxFloor,
+        percent: rpPercent,
+      });
+      onStateChange(res);
+      setShowReprice(false);
+      notify(`Переоценка выполнена: обновлено ${res.updated_count} свободных кв. (${rpPercent > 0 ? "+" : ""}${rpPercent}%)`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Ошибка переоценки");
+    }
+  }
+
+  async function handleExportExcel() {
+    try {
+      await api.downloadExportCsv("chessboard", projectId);
+      notify("Шахматка экспортирована в CSV для Excel");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Ошибка экспорта");
+    }
+  }
+
   async function setUnitStatus(unit: Unit, status: UnitStatus) {
-    const res = await api.updateUnit(unit.id, { status });
-    onStateChange(res);
-    setSelectedUnit(res.units.find((x) => x.id === unit.id) || null);
-    notify(`Квартира ${unit.code} → ${STATUS_META[status].label}`);
+    try {
+      const res = await api.updateUnit(unit.id, { status });
+      onStateChange(res);
+      setSelectedUnit(res.units.find((x) => x.id === unit.id) || null);
+      notify(`Квартира ${unit.code} → ${STATUS_META[status].label}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось обновить статус");
+    }
   }
 
   async function handleAddUnit(e: React.FormEvent) {
     e.preventDefault();
-    const res = await api.createUnit({
-      project_id: projectId,
-      code: newCode.trim(),
-      floor: newFloor,
-      rooms: newRooms,
-      area: newArea,
-      price_per_m2: newPpm,
-      status: "available",
-    });
-    onStateChange(res);
-    setShowAdd(false);
-    notify(`Квартира ${newCode} добавлена в шахматку`);
+    try {
+      const res = await api.createUnit({
+        project_id: projectId,
+        code: newCode.trim(),
+        floor: newFloor,
+        rooms: newRooms,
+        area: newArea,
+        price_per_m2: newPpm,
+        status: "available",
+      });
+      onStateChange(res);
+      setShowAdd(false);
+      notify(`Квартира ${newCode} добавлена в шахматку`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Не удалось добавить квартиру");
+    }
   }
 
   return (
@@ -95,12 +135,37 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
               <span className="panel-title">Шахматка · {activeProj?.name}</span>
               <p className="muted small">Кликните по квартире, чтобы мгновенно изменить её статус на всех интерактивных планах.</p>
             </div>
-            {isAdmin && (
-              <button type="button" className="btn-accent sm" onClick={() => setShowAdd(!showAdd)}>
-                <Plus size={14} /> Добавить квартиру
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="mini-btn" onClick={handleExportExcel}>
+                <FileSpreadsheet size={14} /> Excel (.csv)
               </button>
-            )}
+              {isAdmin && (
+                <>
+                  <button type="button" className="mini-btn" onClick={() => setShowReprice(!showReprice)}>
+                    <SlidersHorizontal size={14} /> Переоценка
+                  </button>
+                  <button type="button" className="btn-accent sm" onClick={() => setShowAdd(!showAdd)}>
+                    <Plus size={14} /> Добавить квартиру
+                  </button>
+                </>
+              )}
+            </div>
           </div>
+
+          {showReprice && isAdmin && (
+            <form className="inline-add-form" onSubmit={handleReprice}>
+              <select value={rpRooms} onChange={(e) => setRpRooms(Number(e.target.value))}>
+                <option value={0}>Все комнатности</option>
+                <option value={1}>1-комнатные</option>
+                <option value={2}>2-комнатные</option>
+                <option value={3}>3-комнатные</option>
+              </select>
+              <input type="number" value={rpMinFloor} onChange={(e) => setRpMinFloor(Number(e.target.value))} placeholder="От этажа" />
+              <input type="number" value={rpMaxFloor} onChange={(e) => setRpMaxFloor(Number(e.target.value))} placeholder="До этажа" />
+              <input type="number" step="0.5" value={rpPercent} onChange={(e) => setRpPercent(Number(e.target.value))} placeholder="% (напр. 5 или -3)" />
+              <button type="submit" className="btn-accent sm">Применить %</button>
+            </form>
+          )}
 
           {showAdd && (
             <form className="inline-add-form" onSubmit={handleAddUnit}>

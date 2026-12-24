@@ -1,4 +1,4 @@
-export type UserRole = "admin" | "manager";
+export type UserRole = "admin" | "manager" | "broker";
 export type UnitStatus = "available" | "reserved" | "sold";
 export type DealStage = "new" | "viewing" | "reserved" | "contract" | "paid";
 export type ShapeType = "polygon" | "rect" | "pin";
@@ -19,6 +19,8 @@ export interface Project {
   delivery_date: string;
   floors_count: number;
   accent_color: string;
+  telegram_bot_token?: string;
+  telegram_chat_id?: string;
   created_at: string;
 }
 
@@ -45,6 +47,9 @@ export interface Unit {
   price_per_m2: number;
   price: number;
   status: UnitStatus;
+  reserved_until?: string | null;
+  orientation?: string;
+  view_label?: string;
   notes: string;
 }
 

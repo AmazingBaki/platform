@@ -54,7 +54,37 @@ async function getAuthUser(req) {
   return rows[0] || null;
 }
 
+async function releaseExpiredReservations() {
+  await pool.query(
+    "UPDATE units SET status = 'available', reserved_until = NULL WHERE status = 'reserved' AND reserved_until IS NOT NULL AND reserved_until <= NOW()"
+  );
+}
+
+async function sendTelegramAlert(project, text) {
+  const token = String(project?.telegram_bot_token || "").trim();
+  const chatId = String(project?.telegram_chat_id || "").trim();
+  if (!token || !chatId) return { sent: false, reason: "Telegram не настроен" };
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!resp.ok) return { sent: false, reason: `Telegram HTTP ${resp.status}` };
+    return { sent: true };
+  } catch (err) {
+    return { sent: false, reason: err?.message || "Network error" };
+  }
+}
+
+function csvCell(v) {
+  const s = String(v ?? "").replace(/"/g, '""');
+  return `"${s}"`;
+}
+
 async function getFullAdminState(user) {
+  await releaseExpiredReservations();
   const [projectsRes, artboardsRes, unitsRes, shapesRes, dealsRes, usersRes] = await Promise.all([
     pool.query("SELECT * FROM projects ORDER BY created_at ASC"),
     pool.query("SELECT * FROM artboards ORDER BY sort_order ASC, name ASC"),
@@ -68,7 +98,9 @@ async function getFullAdminState(user) {
 
   return {
     user,
-    projects: projectsRes.rows,
+    projects: projectsRes.rows.map((pr) =>
+      user.role === "admin" ? pr : { ...pr, telegram_bot_token: "", telegram_chat_id: "" }
+    ),
     artboards: artboardsRes.rows,
     units: unitsRes.rows,
     shapes: shapesRes.rows.map(normalizeShape),
@@ -78,14 +110,18 @@ async function getFullAdminState(user) {
 }
 
 async function getPublicProjectState(slug) {
-  const { rows: projRows } = await pool.query("SELECT * FROM projects WHERE slug = $1", [slug]);
+  await releaseExpiredReservations();
+  const { rows: projRows } = await pool.query(
+    "SELECT id, slug, name, address, delivery_date, floors_count, accent_color, created_at FROM projects WHERE slug = $1",
+    [slug]
+  );
   const project = projRows[0];
   if (!project) return null;
 
   const [artboardsRes, unitsRes] = await Promise.all([
     pool.query("SELECT * FROM artboards WHERE project_id = $1 ORDER BY sort_order ASC, name ASC", [project.id]),
     pool.query(
-      "SELECT id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, notes FROM units WHERE project_id = $1 ORDER BY floor ASC, code ASC",
+      "SELECT id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, reserved_until, orientation, view_label, notes FROM units WHERE project_id = $1 ORDER BY floor ASC, code ASC",
       [project.id]
     ),
   ]);
@@ -204,7 +240,7 @@ const server = http.createServer(async (req, res) => {
 
         if (reserveUnit) {
           const upd = await client.query(
-            "UPDATE units SET status = 'reserved' WHERE id = $1 AND project_id = $2 AND status = 'available' RETURNING id",
+            "UPDATE units SET status = 'reserved', reserved_until = NOW() + INTERVAL '48 hours' WHERE id = $1 AND project_id = $2 AND status = 'available' RETURNING id",
             [unitId, project.id]
           );
           if (upd.rowCount === 0) {
@@ -247,6 +283,11 @@ const server = http.createServer(async (req, res) => {
       } finally {
         client.release();
       }
+
+      void sendTelegramAlert(
+        project,
+        `🏢 <b>Новая заявка — ${project.name}</b>\n👤 ${clientName}\n📞 ${phone || email}\n💰 Бюджет: $${Math.round(budget).toLocaleString("ru-RU")}\n📌 ${reserveUnit ? "Бронь на 48ч оформлена" : "Запрос консультации"}\n📝 ${String(b.notes || "").slice(0, 300)}`
+      );
 
       return sendJson(res, 201, { id, ...(await getPublicProjectState(slug)) });
     }
@@ -331,6 +372,96 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { id, slug, ...(await getFullAdminState(user)) });
     }
 
+    if (req.method === "PATCH" && p.startsWith("/api/projects/") && p.endsWith("/telegram")) {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может настраивать Telegram" });
+      const id = p.split("/")[3];
+      const b = await readBody(req);
+      await pool.query("UPDATE projects SET telegram_bot_token = $1, telegram_chat_id = $2 WHERE id = $3", [
+        String(b.telegram_bot_token || "").trim(),
+        String(b.telegram_chat_id || "").trim(),
+        id,
+      ]);
+      return sendJson(res, 200, await getFullAdminState(user));
+    }
+
+    if (req.method === "POST" && p.startsWith("/api/projects/") && p.endsWith("/telegram/test")) {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
+      const id = p.split("/")[3];
+      const { rows } = await pool.query("SELECT * FROM projects WHERE id = $1", [id]);
+      if (!rows[0]) return sendJson(res, 404, { error: "Проект не найден" });
+      const result = await sendTelegramAlert(rows[0], `✅ Тестовое уведомление PlanFlow CRM — ${rows[0].name}`);
+      return sendJson(res, 200, {
+        ok: true,
+        sent: result.sent,
+        message: result.sent ? "Сообщение отправлено в Telegram!" : `Не отправлено: ${result.reason}`,
+      });
+    }
+
+    // ---- EXCEL CSV EXPORTS ----
+    if (req.method === "GET" && (p === "/api/export/chessboard.csv" || p === "/api/export/deals.csv")) {
+      const projectId = url.searchParams.get("project_id") || "";
+      let csv = "\uFEFF";
+      if (p.endsWith("chessboard.csv")) {
+        const { rows } = await pool.query(
+          projectId
+            ? "SELECT code, building, floor, rooms, area, price_per_m2, price, status, orientation, reserved_until FROM units WHERE project_id = $1 ORDER BY floor DESC, code ASC"
+            : "SELECT code, building, floor, rooms, area, price_per_m2, price, status, orientation, reserved_until FROM units ORDER BY floor DESC, code ASC",
+          projectId ? [projectId] : []
+        );
+        csv += ["№ квартиры", "Подъезд", "Этаж", "Комнат", "Площадь м2", "Цена за м2 ($)", "Стоимость ($)", "Статус", "Ориентация", "Бронь до"].map(csvCell).join(";") + "\n";
+        for (const r of rows) {
+          csv += [r.code, r.building, r.floor, r.rooms, r.area, r.price_per_m2, r.price, r.status, r.orientation || "", r.reserved_until ? new Date(r.reserved_until).toLocaleString("ru-RU") : ""].map(csvCell).join(";") + "\n";
+        }
+      } else {
+        const { rows } = await pool.query(
+          projectId
+            ? "SELECT client_name, phone, email, stage, budget, manager, source, notes, created_at FROM deals WHERE project_id = $1 ORDER BY created_at DESC"
+            : "SELECT client_name, phone, email, stage, budget, manager, source, notes, created_at FROM deals ORDER BY created_at DESC",
+          projectId ? [projectId] : []
+        );
+        csv += ["Клиент", "Телефон", "Email", "Этап", "Бюджет ($)", "Менеджер", "Источник", "Заметки", "Дата"].map(csvCell).join(";") + "\n";
+        for (const r of rows) {
+          csv += [r.client_name, r.phone, r.email, r.stage, r.budget, r.manager, r.source, r.notes, new Date(r.created_at).toLocaleString("ru-RU")].map(csvCell).join(";") + "\n";
+        }
+      }
+      res.writeHead(200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="export.csv"`,
+        "Access-Control-Allow-Origin": "*",
+      });
+      res.end(csv);
+      return;
+    }
+
+    // ---- DYNAMIC REPRICING (ADMIN ONLY) ----
+    if (req.method === "POST" && p === "/api/units/reprice") {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может менять цены" });
+      const b = await readBody(req);
+      const projectId = String(b.project_id || "").trim();
+      const rooms = b.rooms ? Number(b.rooms) : 0;
+      const minFloor = Number(b.min_floor || 1);
+      const maxFloor = Number(b.max_floor || 99);
+      const percent = b.percent !== undefined ? Number(b.percent) : 0;
+      const deltaPerM2 = b.delta_per_m2 !== undefined ? Number(b.delta_per_m2) : 0;
+      if (!projectId || (!percent && !deltaPerM2)) {
+        return sendJson(res, 400, { error: "Укажите проект и процент или изменение цены за м²" });
+      }
+
+      const conds = ["project_id = $1", "status = 'available'", "floor >= $2", "floor <= $3"];
+      const params = [projectId, minFloor, maxFloor];
+      if (rooms > 0) {
+        params.push(rooms);
+        conds.push(`rooms = $${params.length}`);
+      }
+      const { rows: targets } = await pool.query(`SELECT id, area, price_per_m2 FROM units WHERE ${conds.join(" AND ")}`, params);
+      for (const u of targets) {
+        const nextPpm = Math.max(300, Math.round(u.price_per_m2 * (1 + percent / 100) + deltaPerM2));
+        const nextPrice = Math.round(u.area * nextPpm);
+        await pool.query("UPDATE units SET price_per_m2 = $1, price = $2 WHERE id = $3", [nextPpm, nextPrice, u.id]);
+      }
+      return sendJson(res, 200, { updated_count: targets.length, ...(await getFullAdminState(user)) });
+    }
+
     if (req.method === "DELETE" && p.startsWith("/api/projects/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();
@@ -351,7 +482,7 @@ const server = http.createServer(async (req, res) => {
           b.name || "Сотрудник",
           String(b.email || "").trim().toLowerCase(),
           hashPassword(b.password || "123456"),
-          b.role === "admin" ? "admin" : "manager",
+          b.role === "admin" ? "admin" : b.role === "broker" ? "broker" : "manager",
         ]
       );
       return sendJson(res, 201, await getFullAdminState(user));
@@ -495,9 +626,15 @@ const server = http.createServer(async (req, res) => {
       const ppm = b.price_per_m2 !== undefined ? Number(b.price_per_m2) : cur.price_per_m2;
       const price = b.price !== undefined ? Number(b.price) : Math.round(area * ppm);
 
+      const nextStatus = b.status ?? cur.status;
+      const nextReservedUntil =
+        nextStatus === "reserved"
+          ? cur.reserved_until || new Date(Date.now() + 48 * 3600 * 1000).toISOString()
+          : null;
+
       await pool.query(
-        `UPDATE units SET code = $1, floor = $2, rooms = $3, area = $4, price_per_m2 = $5, price = $6, status = $7, notes = $8
-         WHERE id = $9`,
+        `UPDATE units SET code = $1, floor = $2, rooms = $3, area = $4, price_per_m2 = $5, price = $6, status = $7, reserved_until = $8, notes = $9
+         WHERE id = $10`,
         [
           b.code ?? cur.code,
           b.floor !== undefined ? Number(b.floor) : cur.floor,
@@ -505,7 +642,8 @@ const server = http.createServer(async (req, res) => {
           area,
           ppm,
           price,
-          b.status ?? cur.status,
+          nextStatus,
+          nextReservedUntil,
           b.notes ?? cur.notes,
           id,
         ]
@@ -539,9 +677,9 @@ const server = http.createServer(async (req, res) => {
       );
 
       if (unitId && stage === "reserved") {
-        await pool.query("UPDATE units SET status = 'reserved' WHERE id = $1", [unitId]);
+        await pool.query("UPDATE units SET status = 'reserved', reserved_until = NOW() + INTERVAL '48 hours' WHERE id = $1", [unitId]);
       } else if (unitId && stage === "paid") {
-        await pool.query("UPDATE units SET status = 'sold' WHERE id = $1", [unitId]);
+        await pool.query("UPDATE units SET status = 'sold', reserved_until = NULL WHERE id = $1", [unitId]);
       }
       return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }

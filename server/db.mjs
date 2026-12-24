@@ -53,12 +53,12 @@ export async function initSchema() {
     await client.query("BEGIN");
     await client.query(schemaSql);
 
-    // Seed default RBAC users if empty
+    // Seed default RBAC users if empty + ensure partner broker exists
     const { rows: userRows } = await client.query("SELECT COUNT(*)::int AS c FROM users");
     if (userRows[0].c === 0) {
       await client.query(
         `INSERT INTO users (id, name, email, password_hash, role)
-         VALUES ($1, $2, $3, $4, $5), ($6, $7, $8, $9, $10)`,
+         VALUES ($1, $2, $3, $4, $5), ($6, $7, $8, $9, $10), ($11, $12, $13, $14, $15)`,
         [
           "usr-admin",
           "Бакыт (Админ)",
@@ -70,9 +70,43 @@ export async function initSchema() {
           "manager@planflow.kg",
           hashPassword("manager123"),
           "manager",
+          "usr-broker",
+          "Руслан (Брокер АН)",
+          "broker@planflow.kg",
+          hashPassword("broker123"),
+          "broker",
         ]
       );
+    } else {
+      await client.query(
+        `INSERT INTO users (id, name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (email) DO NOTHING`,
+        ["usr-broker", "Руслан (Брокер АН)", "broker@planflow.kg", hashPassword("broker123"), "broker"]
+      );
     }
+
+    // Backfill realistic orientations, sun/view descriptions, and 48h TTL for existing reserved units
+    await client.query(`
+      UPDATE units SET orientation = 'Юг', view_label = 'Панорама гор Ала-Тоо · Солнце 10:00–17:00'
+      WHERE code LIKE '%01' AND orientation = 'Юг'
+    `);
+    await client.query(`
+      UPDATE units SET orientation = 'Юго-Запад', view_label = 'Угловой вид на парк и закат · Солнце 13:00–19:00'
+      WHERE code LIKE '%02'
+    `);
+    await client.query(`
+      UPDATE units SET orientation = 'Юг / Запад', view_label = 'Двусторонний вид: горы и тихий двор · Солнце весь день'
+      WHERE code LIKE '%03'
+    `);
+    await client.query(`
+      UPDATE units SET orientation = 'Восток', view_label = 'Тихий внутренний двор-парк · Утреннее солнце 07:00–12:00'
+      WHERE code LIKE '%04'
+    `);
+    await client.query(`
+      UPDATE units SET reserved_until = NOW() + INTERVAL '42 hours'
+      WHERE status = 'reserved' AND reserved_until IS NULL
+    `);
 
     // Seed default project, artboards, units, shapes, and deals if empty
     const { rows: projRows } = await client.query("SELECT COUNT(*)::int AS c FROM projects");
