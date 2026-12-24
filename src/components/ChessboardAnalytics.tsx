@@ -166,18 +166,18 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="mini-btn" onClick={handleExportExcel}>
-                <FileSpreadsheet size={14} /> Excel (.csv)
+                <FileSpreadsheet size={14} /> Скачать Excel
               </button>
               {isAdmin && (
                 <>
                   <button type="button" className="mini-btn" onClick={() => setShowGen(!showGen)}>
-                    <Layers size={14} /> Генератор этажей
+                    <Layers size={14} /> Добавить этажи списком
                   </button>
                   <button type="button" className="mini-btn" onClick={() => setShowReprice(!showReprice)}>
-                    <SlidersHorizontal size={14} /> Переоценка
+                    <SlidersHorizontal size={14} /> Изменить цены (%)
                   </button>
                   <button type="button" className="btn-accent sm" onClick={() => setShowAdd(!showAdd)}>
-                    <Plus size={14} /> Добавить квартиру
+                    <Plus size={14} /> + 1 квартира
                   </button>
                 </>
               )}

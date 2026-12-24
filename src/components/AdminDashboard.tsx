@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Building2, CheckCircle2, Clock, TrendingUp, ArrowUpRight, ExternalLink } from "lucide-react";
 import { DEAL_STAGES, formatMoney, STATUS_META, type AppState } from "../types";
 
@@ -10,6 +10,7 @@ interface Props {
 }
 
 export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavigate }) => {
+  const [showGuide, setShowGuide] = useState(true);
   const soldUnits = state.units.filter((u) => u.status === "sold");
   const reservedUnits = state.units.filter((u) => u.status === "reserved");
   const availUnits = state.units.filter((u) => u.status === "available");
@@ -46,9 +47,9 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
     <div className="dash-shell">
       <div className="dash-head">
         <div>
-          <h1>Дашборд продаж</h1>
+          <h1>Главная панель продаж</h1>
           <p className="muted">
-            Сводка по объектам, встроенным виджетам и воронке · Роль:{" "}
+            Общая сводка по объектам, квартирам и заявкам · Вы вошли как{" "}
             <strong>
               {state.user.role === "admin" ? "Администратор" : state.user.role === "broker" ? "Брокер / Партнёр АН" : "Менеджер продаж"}
             </strong>
@@ -57,14 +58,37 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
         <div className="dash-head-actions">
           {state.user.role === "admin" && (
             <button type="button" className="btn-accent" onClick={() => onNavigate("projects")}>
-              Проекты и Embed
+              + Добавить объект
             </button>
           )}
           <button type="button" className="mini-btn" onClick={() => onNavigate("crm")}>
-            Открыть воронку
+            Открыть заявки
           </button>
         </div>
       </div>
+
+      {showGuide && state.user.role === "admin" && (
+        <div className="panel" style={{ marginBottom: 18 }}>
+          <div className="panel-head">
+            <span className="panel-title">С чего начать — 3 простых шага</span>
+            <button type="button" className="mini-btn" onClick={() => setShowGuide(false)}>Скрыть подсказку</button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+            <button type="button" className="mini-btn" style={{ textAlign: "left", padding: "12px 14px", height: "auto", display: "block" }} onClick={() => onNavigate("projects")}>
+              <strong style={{ display: "block", marginBottom: 4 }}>1. Создайте объект (ЖК)</strong>
+              <span className="muted small">Укажите название, адрес и срок сдачи дома</span>
+            </button>
+            <button type="button" className="mini-btn" style={{ textAlign: "left", padding: "12px 14px", height: "auto", display: "block" }} onClick={() => onNavigate("chess")}>
+              <strong style={{ display: "block", marginBottom: 4 }}>2. Добавьте квартиры</strong>
+              <span className="muted small">Создайте этажи списком за 1 клик и укажите цены</span>
+            </button>
+            <button type="button" className="mini-btn" style={{ textAlign: "left", padding: "12px 14px", height: "auto", display: "block" }} onClick={() => onNavigate("content")}>
+              <strong style={{ display: "block", marginBottom: 4 }}>3. Настройте тексты и сайт</strong>
+              <span className="muted small">Поменяйте заголовки, телефон и прайс сметы</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KPI STRIP */}
       <div className="kpi-grid">
@@ -195,7 +219,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
 
         <div className="panel dash-card">
           <div className="panel-head">
-            <span className="panel-title">Таймер броней (TTL 48ч)</span>
+            <span className="panel-title">Брони (истекают через 48ч)</span>
             <span className="mono small muted">{expiringBookings.length} актив.</span>
           </div>
           {expiringBookings.length === 0 ? (
@@ -221,8 +245,8 @@ export const AdminDashboard: React.FC<Props> = ({ state, onSelectProject, onNavi
       <div className="dash-grid">
         <div className="panel dash-card">
           <div className="panel-head">
-            <span className="panel-title">Последние заявки из виджетов и CRM</span>
-            <button type="button" className="mini-btn" onClick={() => onNavigate("crm")}>Все сделки</button>
+            <span className="panel-title">Последние заявки с сайта</span>
+            <button type="button" className="mini-btn" onClick={() => onNavigate("crm")}>Все заявки</button>
           </div>
           <div className="dash-table">
             {state.deals.slice(0, 6).map((d) => {

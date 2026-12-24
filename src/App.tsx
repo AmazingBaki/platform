@@ -323,25 +323,25 @@ export const App: React.FC = () => {
 
   const navGroups: { title: string; items: NavItem[] }[] = [
     {
-      title: "Объект и планы",
+      title: "Объекты и сайт",
       items: [
-        { key: "dashboard", label: "Дашборд", icon: <LayoutDashboard size={15} /> },
-        { key: "projects", label: "Проекты и Embed", icon: <Building2 size={15} />, adminOnly: true, badge: state.projects.length },
-        { key: "content", label: "Контент сайта", icon: <FileText size={15} />, adminOnly: true },
-        { key: "editor", label: "Редактор планов", icon: <PenTool size={15} />, adminOnly: true },
+        { key: "dashboard", label: "Главная", icon: <LayoutDashboard size={15} /> },
+        { key: "projects", label: "Объекты (ЖК)", icon: <Building2 size={15} />, adminOnly: true, badge: state.projects.length },
+        { key: "content", label: "Тексты и цены", icon: <FileText size={15} />, adminOnly: true },
+        { key: "editor", label: "Фасад и этажи", icon: <PenTool size={15} />, adminOnly: true },
       ],
     },
     {
       title: "Продажи",
       items: [
-        { key: "crm", label: "CRM Воронка", icon: <KanbanSquare size={15} />, badge: state.deals.length },
-        { key: "chess", label: "Шахматка", icon: <Grid3X3 size={15} />, badge: projectUnitsCount },
+        { key: "crm", label: "Заявки и сделки", icon: <KanbanSquare size={15} />, badge: state.deals.length },
+        { key: "chess", label: "Квартиры (Шахматка)", icon: <Grid3X3 size={15} />, badge: projectUnitsCount },
       ],
     },
     {
-      title: "Управление",
+      title: "Настройки",
       items: [
-        { key: "team", label: "Команда и роли", icon: <Users size={15} />, adminOnly: true },
+        { key: "team", label: "Сотрудники", icon: <Users size={15} />, adminOnly: true },
       ],
     },
   ];

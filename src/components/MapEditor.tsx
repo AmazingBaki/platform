@@ -410,7 +410,7 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, on
       <aside className="panel sidebar-left">
         <div className="panel-section">
           <div className="panel-head">
-            <span className="panel-title">Артборды (Планы)</span>
+            <span className="panel-title">Фасад и этажи</span>
             <button
               type="button"
               className="mini-btn"
@@ -560,7 +560,11 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, on
           )}
 
           {tool === "select" && (
-            <span className="tool-hint muted">Кликните по фигуре — потяните белые вершины для редактирования</span>
+            <span className="tool-hint muted">
+              {shapes.length === 0
+                ? "Нажмите «Полигон» или «Прямоугольник» сверху, чтобы обвести этаж или квартиру"
+                : "Кликните по области на фото — потяните белые точки, чтобы изменить границы"}
+            </span>
           )}
         </div>
 

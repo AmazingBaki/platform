@@ -105,13 +105,13 @@ export const ProjectsEmbed: React.FC<Props> = ({
     <div className="dash-shell">
       <div className="dash-head">
         <div>
-          <h1>Проекты ЖК и встраивание (Embed)</h1>
+          <h1>Объекты (ЖК) и виджет на сайт</h1>
           <p className="muted">
-            Создавайте любые жилые комплексы в админке и вставляйте их интерактивную планировку на любой внешний сайт (Tilda, WordPress, Bitrix, Next.js).
+            Создавайте жилые комплексы и в 1 клик получайте код, чтобы вставить выбор квартир на любой ваш сайт (Tilda, WordPress и др.).
           </p>
         </div>
         <button type="button" className="btn-accent" onClick={() => setShowNew(!showNew)}>
-          <Plus size={15} /> Новый ЖК / Объект
+          <Plus size={15} /> Добавить новый ЖК
         </button>
       </div>
 

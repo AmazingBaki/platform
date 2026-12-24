@@ -44,16 +44,16 @@ export function EstimateCalculator({
   const cms = getSiteContent(project);
   const KGS_RATE = cms.kgs_rate || 87.5;
   const FINISH_TIERS = [
-    { id: "pso" as const, label: "ПСО (без отделки)", rate: 0, desc: "Свободная планировка, стяжка, входная дверь" },
-    { id: "whitebox" as const, label: "White Box", rate: cms.rate_whitebox, desc: "Предчистовая: стены под покраску, электрика, сантехника" },
-    { id: "turnkey" as const, label: "Дизайн «Под ключ»", rate: cms.rate_turnkey, desc: "Паркет, керамогранит, двери, свет, готовые санузлы" },
-    { id: "premium" as const, label: "Премиум + мебель", rate: cms.rate_premium, desc: "Авторский ремонт, кухня, техника Bosch и мягкая мебель" },
+    { id: "pso" as const, label: "Без ремонта (черновая)", rate: 0, desc: "Свободная планировка, стяжка пола, входная дверь" },
+    { id: "whitebox" as const, label: "Предчистовая (White Box)", rate: cms.rate_whitebox, desc: "Ровные стены под покраску, разводка электрики и воды" },
+    { id: "turnkey" as const, label: "Ремонт «Под ключ»", rate: cms.rate_turnkey, desc: "Готовый ремонт: полы, двери, свет, плитка и сантехника" },
+    { id: "premium" as const, label: "С мебелью и техникой", rate: cms.rate_premium, desc: "Дизайнерский ремонт + кухня, техника и мебель — заезжай и живи" },
   ];
   const EXTRA_OPTIONS = [
-    { id: "parking", label: "Подземный паркинг (−1 этаж)", price: cms.price_parking },
+    { id: "parking", label: "Подземный паркинг", price: cms.price_parking },
     { id: "storage", label: "Кладовая 4.5 м²", price: cms.price_storage },
-    { id: "smarthome", label: "Система «Умный дом»", price: cms.price_smarthome },
-    { id: "legal", label: "Оформление ДДУ и Госрегистр", price: cms.price_legal },
+    { id: "smarthome", label: "Умный дом", price: cms.price_smarthome },
+    { id: "legal", label: "Оформление документов", price: cms.price_legal },
   ];
   const discountRate = (cms.full_pay_discount_pct || 5) / 100;
   const mortgageRate = (cms.mortgage_rate_pct || 14) / 100;
