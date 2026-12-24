@@ -647,16 +647,36 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                 </label>
               )}
 
-              <label className="field">
-                <span>Цвет выделения</span>
-                <input
-                  type="color"
-                  value={draft.color}
-                  onChange={(e) => scheduleDraftPatch("color", e.target.value)}
-                  onBlur={flushDraftPatch}
-                  style={{ height: 36, padding: 2 }}
-                />
-              </label>
+              <div className="field">
+                <span>Цвет области</span>
+                {selected.unit_id && unitMap.get(selected.unit_id) ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px solid rgba(255,255,255,0.09)",
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <span
+                      className="item-dot"
+                      style={{ background: STATUS_META[unitMap.get(selected.unit_id)!.status].color }}
+                    />
+                    <strong>{STATUS_META[unitMap.get(selected.unit_id)!.status].label}</strong>
+                    <span className="muted" style={{ marginLeft: "auto", fontSize: 11 }}>авто из Шахматки</span>
+                  </div>
+                ) : (
+                  <p className="muted small" style={{ margin: 0 }}>
+                    {artboard?.kind === "masterplan"
+                      ? "Этаж подсвечивается автоматически при наведении на сайте."
+                      : "Привяжите квартиру выше — цвет будет меняться сам: зелёный (свободна), золотой (бронь), серый (продана)."}
+                  </p>
+                )}
+              </div>
 
               <button type="button" className="mini-btn" style={{ color: "#F87171", marginTop: "auto" }} onClick={deleteSelected}>
                 <Trash2 size={14} /> Удалить область
