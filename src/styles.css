@@ -4766,3 +4766,29 @@ select option {
 .o2-us-price-box {
   border-color: rgba(255, 255, 255, 0.12) !important;
 }
+
+
+/* SIMPLIFIED 2-COLUMN MAP EDITOR */
+.simple-plan-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.simple-plan-tabs .mini-btn.active-plan-tab {
+  background: #f5f5f7;
+  color: #090a0d;
+  border-color: #f5f5f7;
+  font-weight: 600;
+}
+.simple-editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 290px;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1024px) {
+  .simple-editor-grid {
+    grid-template-columns: 1fr;
+  }
+}

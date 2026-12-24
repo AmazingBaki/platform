@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
-import { Plus, Copy, Check, ExternalLink, Code2, Trash2, Upload, PenTool } from "lucide-react";
+import { Check, Code2, Copy, ExternalLink, Plus, Upload, X } from "lucide-react";
 import { api } from "../api";
-import type { AppState } from "../types";
+import type { AppState, Project } from "../types";
 
 interface Props {
   state: AppState;
@@ -21,34 +21,32 @@ export const ProjectsEmbed: React.FC<Props> = ({
   notify,
 }) => {
   const [showNew, setShowNew] = useState(false);
+  const [search, setSearch] = useState("");
   const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
   const [address, setAddress] = useState("");
-  const [delivery, setDelivery] = useState("IV кв. 2027");
-  const [floors, setFloors] = useState(6);
+  const [deliveryDate, setDeliveryDate] = useState("IV кв. 2027");
+  const [floorsCount, setFloorsCount] = useState(6);
   const [facadeUrl, setFacadeUrl] = useState("");
+  const [embedModalProj, setEmbedModalProj] = useState<Project | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const active = state.projects.find((p) => p.id === activeProjectId) || state.projects[0];
   const origin = window.location.origin;
 
-  const directUrl = active ? `${origin}/?embed=${active.slug}` : "";
-  const iframeCode = active
-    ? `<iframe\n  src="${directUrl}"\n  style="width:100%;height:760px;border:0;border-radius:12px;"\n  loading="lazy"\n></iframe>`
-    : "";
-  const scriptCode = active
-    ? `<div data-planflow="${active.slug}" data-height="760px"></div>\n<script src="${origin}/embed.js?app=${encodeURIComponent(origin)}" defer></script>`
-    : "";
+  const filtered = state.projects.filter((p) => {
+    if (!search.trim()) return true;
+    const q = search.trim().toLowerCase();
+    return p.name.toLowerCase().includes(q) || p.address.toLowerCase().includes(q);
+  });
 
-  async function copyText(key: string, text: string) {
+  async function copyText(key: string, txt: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(txt);
       setCopiedKey(key);
-      notify("Код скопирован в буфер");
-      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
-    } catch (err) {
-      notify(err instanceof Error ? `Не удалось скопировать: ${err.message}` : "Не удалось скопировать в буфер обмена");
+      notify("Код скопирован");
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      notify("Не удалось скопировать код");
     }
   }
 
@@ -58,192 +56,244 @@ export const ProjectsEmbed: React.FC<Props> = ({
     const reader = new FileReader();
     reader.onload = () => setFacadeUrl(String(reader.result));
     reader.readAsDataURL(f);
+    e.target.value = "";
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    const createdName = name.trim();
     try {
-      const createdName = name.trim();
       const res = await api.createProject({
         name: createdName,
-        slug: slug.trim() || undefined,
-        address: address.trim() || "Бишкек",
-        delivery_date: delivery.trim() || "IV кв. 2027",
-        floors_count: floors,
+        address: address.trim() || "ул. Центральная, 1",
+        delivery_date: deliveryDate.trim() || "IV кв. 2027",
+        floors_count: floorsCount,
         facade_url: facadeUrl || undefined,
       });
       onStateChange(res);
       onSelectProject(res.id);
       setShowNew(false);
       setName("");
-      setSlug("");
       setAddress("");
       setFacadeUrl("");
-      notify(`ЖК «${createdName}» создан! Можно рисовать этажи и вставлять на сайт.`);
+      notify(`Объект «${createdName}» добавлен`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Не удалось создать проект");
+      notify(err instanceof Error ? err.message : "Не удалось создать объект");
     }
   }
 
-  async function handleDelete(id: string) {
+  async function handleDelete(proj: Project) {
     if (state.projects.length <= 1) {
-      notify("Должен остаться хотя бы один проект");
+      notify("Должен остаться хотя бы один объект");
       return;
     }
     try {
-      const res = await api.deleteProject(id);
+      const res = await api.deleteProject(proj.id);
       onStateChange(res);
       if (res.projects[0]) onSelectProject(res.projects[0].id);
-      notify("Проект удалён");
+      notify(`Объект «${proj.name}» удалён`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Не удалось удалить проект");
+      notify(err instanceof Error ? err.message : "Не удалось удалить объект");
     }
   }
 
   return (
-    <div className="dash-shell">
-      <div className="dash-head">
-        <div>
-          <h1>Объекты (ЖК) и виджет на сайт</h1>
-          <p className="muted">
-            Создавайте жилые комплексы и в 1 клик получайте код, чтобы вставить выбор квартир на любой ваш сайт (Tilda, WordPress и др.).
-          </p>
-        </div>
-        <button type="button" className="btn-accent" onClick={() => setShowNew(!showNew)}>
-          <Plus size={15} /> Добавить новый ЖК
+    <div className="dash-shell wp-users-wrap">
+      {/* WORDPRESS-STYLE TITLE + ADD BUTTON */}
+      <div className="wp-title-row">
+        <h1>Объекты (ЖК)</h1>
+        <button type="button" className="mini-btn" onClick={() => setShowNew((v) => !v)}>
+          <Plus size={14} /> {showNew ? "Скрыть форму" : "Добавить новый"}
         </button>
       </div>
 
+      {/* SIMPLE COLLAPSIBLE ADD FORM */}
       {showNew && (
-        <form className="panel create-proj-form" onSubmit={handleCreate}>
-          <div className="cp-grid">
-            <label className="field">
-              <span>Название ЖК *</span>
-              <input required placeholder="Например, ЖК «Гармония»" value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Slug для ссылки (латиница)</span>
-              <input placeholder="garmoniya" value={slug} onChange={(e) => setSlug(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Адрес</span>
-              <input placeholder="ул. Медерова, 26" value={address} onChange={(e) => setAddress(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Срок сдачи</span>
-              <input value={delivery} onChange={(e) => setDelivery(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Этажей</span>
-              <input type="number" min={1} max={25} value={floors} onChange={(e) => setFloors(Number(e.target.value))} />
-            </label>
-            <div className="field">
-              <span>Фото фасада (опционально)</span>
-              <button type="button" className="mini-btn" onClick={() => fileRef.current?.click()}>
-                <Upload size={14} /> {facadeUrl ? "Фото загружено ✓" : "Выбрать PNG/JPG"}
-              </button>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFacadeFile} />
-            </div>
+        <form className="panel" style={{ marginBottom: 18 }} onSubmit={handleCreate}>
+          <div className="panel-head">
+            <span className="panel-title">Новый жилой комплекс</span>
           </div>
-          <div style={{ display: "flex", gap: 10 }}>
-            <button type="submit" className="btn-accent">Создать проект</button>
+          <table className="wp-form-table">
+            <tbody>
+              <tr>
+                <th><label htmlFor="np-name">Название ЖК *</label></th>
+                <td>
+                  <input id="np-name" required placeholder="Например, ЖК «Гармония»" value={name} onChange={(e) => setName(e.target.value)} />
+                </td>
+              </tr>
+              <tr>
+                <th><label htmlFor="np-addr">Адрес</label></th>
+                <td>
+                  <input id="np-addr" placeholder="ул. Токомбаева, 26" value={address} onChange={(e) => setAddress(e.target.value)} />
+                </td>
+              </tr>
+              <tr>
+                <th><label htmlFor="np-deliv">Срок сдачи</label></th>
+                <td>
+                  <input id="np-deliv" placeholder="IV кв. 2027" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
+                </td>
+              </tr>
+              <tr>
+                <th><label htmlFor="np-floors">Количество этажей</label></th>
+                <td>
+                  <input id="np-floors" type="number" min={1} max={35} value={floorsCount} onChange={(e) => setFloorsCount(Number(e.target.value))} />
+                </td>
+              </tr>
+              <tr>
+                <th>Фото фасада</th>
+                <td>
+                  <button type="button" className="mini-btn" onClick={() => fileRef.current?.click()}>
+                    <Upload size={14} /> {facadeUrl ? "Фото выбрано (заменить)" : "Загрузить фото фасада (необязательно)"}
+                  </button>
+                  <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFacadeFile} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+            <button type="submit" className="btn-accent">Создать объект</button>
             <button type="button" className="mini-btn" onClick={() => setShowNew(false)}>Отмена</button>
           </div>
         </form>
       )}
 
-      <div className="embed-layout">
-        {/* LEFT: PROJECTS LIST */}
-        <div className="panel dash-card">
-          <div className="panel-head">
-            <span className="panel-title">Ваши объекты ({state.projects.length})</span>
-          </div>
-          <div className="list-col">
-            {state.projects.map((p) => (
-              <div
-                key={p.id}
-                className={`proj-select-card ${p.id === active?.id ? "active" : ""}`}
-                onClick={() => onSelectProject(p.id)}
-              >
-                <div>
-                  <strong>{p.name}</strong>
-                  <div className="mono small muted">/?embed={p.slug}</div>
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    className="icon-ghost"
-                    title="Редактировать планы"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectProject(p.id);
-                      onOpenEditor();
-                    }}
-                  >
-                    <PenTool size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-ghost danger"
-                    title="Удалить проект"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(p.id);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+      {/* FILTER / SEARCH BAR */}
+      <div className="wp-filter-row">
+        <span className="wp-displaying-num">Всего объектов: {filtered.length}</span>
+        <div className="wp-search-box">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Найти ЖК по названию или адресу..."
+          />
+        </div>
+      </div>
+
+      {/* CLEAN WORDPRESS-STYLE TABLE OF PROJECTS */}
+      <div className="wp-table-wrap">
+        <table className="wp-list-table">
+          <thead>
+            <tr>
+              <th>Название ЖК</th>
+              <th>Адрес</th>
+              <th>Срок сдачи</th>
+              <th className="num-col">Этажей</th>
+              <th className="num-col">Квартиры</th>
+              <th>Статус</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((proj) => {
+              const isSelected = proj.id === activeProjectId;
+              const projUnits = state.units.filter((u) => u.project_id === proj.id);
+              const freeCount = projUnits.filter((u) => u.status === "available").length;
+              return (
+                <tr key={proj.id}>
+                  <td className="wp-user-col">
+                    <strong>{proj.name}</strong>
+                    <div className="wp-row-actions">
+                      {!isSelected && (
+                        <>
+                          <button type="button" onClick={() => onSelectProject(proj.id)}>
+                            Выбрать
+                          </button>
+                          <span className="wp-sep">|</span>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectProject(proj.id);
+                          onOpenEditor();
+                        }}
+                      >
+                        Фасад и этажи
+                      </button>
+                      <span className="wp-sep">|</span>
+                      <a href={`/?project=${proj.slug}`} target="_blank" rel="noopener noreferrer" className="wp-link">
+                        Открыть сайт
+                      </a>
+                      <span className="wp-sep">|</span>
+                      <button type="button" onClick={() => setEmbedModalProj(proj)}>
+                        Код для сайта
+                      </button>
+                      {state.projects.length > 1 && (
+                        <>
+                          <span className="wp-sep">|</span>
+                          <button type="button" className="delete" onClick={() => handleDelete(proj)}>
+                            Удалить
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                  <td>{proj.address || "—"}</td>
+                  <td className="mono">{proj.delivery_date}</td>
+                  <td className="num-col mono">{proj.floors_count}</td>
+                  <td className="num-col mono">
+                    {freeCount} / {projUnits.length}
+                  </td>
+                  <td>
+                    {isSelected ? (
+                      <span style={{ color: "#22C55E", fontWeight: 600 }}>● Выбран</span>
+                    ) : (
+                      <button type="button" className="mini-btn" onClick={() => onSelectProject(proj.id)}>
+                        Выбрать
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* OPTIONAL EMBED CODE MODAL (ONLY WHEN CLICKED) */}
+      {embedModalProj && (
+        <div className="o2-modal-bg" onClick={() => setEmbedModalProj(null)}>
+          <div className="o2-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="o2-modal-close" onClick={() => setEmbedModalProj(null)} aria-label="Закрыть">
+              <X size={18} />
+            </button>
+            <span className="o2-m-sub">Вставка на сторонний сайт</span>
+            <h2 className="o2-m-title">{embedModalProj.name}</h2>
+            <p className="muted small" style={{ marginBottom: 14 }}>
+              Скопируйте этот код и вставьте на любой сайт (Tilda, WordPress и др.) — заявки будут попадать сразу в вашу CRM.
+            </p>
+            <div className="embed-code-box" style={{ marginBottom: 12 }}>
+              <div className="ecb-head">
+                <span className="mono small"><Code2 size={13} /> HTML-код (iframe)</span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() =>
+                    copyText(
+                      "iframe",
+                      `<iframe src="${origin}/?embed=${embedModalProj.slug}" width="100%" height="760" style="border:0;border-radius:12px" loading="lazy"></iframe>`
+                    )
+                  }
+                >
+                  {copiedKey === "iframe" ? <Check size={13} /> : <Copy size={13} />}
+                  {copiedKey === "iframe" ? "Скопировано" : "Копировать"}
+                </button>
               </div>
-            ))}
+              <pre className="mono">{`<iframe src="${origin}/?embed=${embedModalProj.slug}" width="100%" height="760" style="border:0;border-radius:12px" loading="lazy"></iframe>`}</pre>
+            </div>
+            <a
+              href={`/?embed=${embedModalProj.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mini-btn"
+              style={{ justifyContent: "center" }}
+            >
+              <ExternalLink size={14} /> Открыть чистый виджет в новой вкладке
+            </a>
           </div>
         </div>
-
-        {/* RIGHT: EMBED CODE GENERATOR + LIVE PREVIEW */}
-        {active && (
-          <div className="panel dash-card">
-            <div className="panel-head">
-              <span className="panel-title"><Code2 size={15} /> Встраивание «{active.name}» на любой сайт</span>
-              <a href={directUrl} target="_blank" rel="noopener noreferrer" className="btn-accent sm">
-                <ExternalLink size={13} /> Открыть как клиент
-              </a>
-            </div>
-
-            <div className="embed-blocks">
-              <div className="embed-code-box">
-                <div className="ecb-head">
-                  <span>1. Вставка через &lt;iframe&gt; (Tilda, WordPress, HTML)</span>
-                  <button type="button" className="mini-btn" onClick={() => copyText("iframe", iframeCode)}>
-                    {copiedKey === "iframe" ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedKey === "iframe" ? "Скопировано" : "Копировать"}
-                  </button>
-                </div>
-                <pre className="mono">{iframeCode}</pre>
-              </div>
-
-              <div className="embed-code-box">
-                <div className="ecb-head">
-                  <span>2. Вставка через JS-виджет (&lt;script&gt;)</span>
-                  <button type="button" className="mini-btn" onClick={() => copyText("script", scriptCode)}>
-                    {copiedKey === "script" ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedKey === "script" ? "Скопировано" : "Копировать"}
-                  </button>
-                </div>
-                <pre className="mono">{scriptCode}</pre>
-              </div>
-
-              <div className="embed-preview-wrap">
-                <div className="ecb-head">
-                  <span>Живой предпросмотр встроенного виджета (без доступа к админке)</span>
-                  <span className="mono small muted">{directUrl}</span>
-                </div>
-                <iframe src={directUrl} title={active.name} className="embed-live-iframe" />
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 };
