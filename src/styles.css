@@ -1741,8 +1741,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--e
 
 .est-wrap.compact {
   width: 100%;
-  grid-template-columns: 1.25fr 0.95fr;
-  gap: 18px;
+  grid-template-columns: 1fr;
+  gap: 20px;
   padding: 6px;
 }
 
