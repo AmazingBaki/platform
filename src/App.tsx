@@ -369,19 +369,21 @@ export const App: React.FC = () => {
             <ArrowLeft size={13} /> Сайт ЖК
           </button>
 
-          <select
-            className="wp-ab-select"
-            aria-label="Активный ЖК"
-            value={currentProjectId}
-            onChange={(e) => setActiveProjectId(e.target.value)}
-          >
-            {state.projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+          <label className="wp-ab-proj-wrap">
+            <span className="wp-ab-proj-lbl">Объект:</span>
+            <select
+              className="wp-ab-select"
+              aria-label="Выбрать жилой комплекс"
+              value={currentProjectId}
+              onChange={(e) => setActiveProjectId(e.target.value)}
+            >
+              {state.projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </label>
 
           <span className="wp-ab-crumb" aria-label="Текущий раздел">
-            <span>{activeProj?.name || "Объект"}</span>
             <i>/</i>
             <strong>{currentPageLabel}</strong>
           </span>
@@ -393,28 +395,18 @@ export const App: React.FC = () => {
               setCmdOpen(true);
               setCmdQuery("");
             }}
+            title="Быстрый поиск (Ctrl+K)"
           >
-            <Search size={12} /> Поиск <kbd className="mono">Ctrl+K</kbd>
+            <Search size={13} /> Поиск
           </button>
-
-          {activeProj && (
-            <a
-              href={`/?embed=${activeProj.slug}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="wp-ab-btn"
-            >
-              <ExternalLink size={12} /> Embed
-            </a>
-          )}
         </div>
 
         <div className="wp-ab-right">
           <span className="wp-ab-user">
-            Привет, {state.user.name} <small>({roleLabel})</small>
+            {state.user.name.replace(/\s*\(.*?\)\s*/g, "").trim() || state.user.name} <small>· {roleLabel}</small>
           </span>
           <button type="button" className="wp-ab-btn" onClick={handleLogout}>
-            <LogOut size={12} /> Выйти
+            <LogOut size={13} /> Выйти
           </button>
         </div>
       </header>
