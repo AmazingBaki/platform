@@ -55,6 +55,8 @@ export const api = {
   // Users / Roles (Admin)
   createUser: (data: { name: string; email: string; password: string; role: UserRole }) =>
     req<AppState>("/api/users", { method: "POST", body: JSON.stringify(data) }),
+  updateUserRole: (id: string, role: UserRole) =>
+    req<AppState>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ role }) }),
   deleteUser: (id: string) => req<AppState>(`/api/users/${id}`, { method: "DELETE" }),
 
   // Artboards & Shapes (Admin)

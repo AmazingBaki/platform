@@ -571,6 +571,18 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, await getFullAdminState(user));
     }
 
+    if (req.method === "PATCH" && p.startsWith("/api/users/")) {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
+      const id = p.split("/").pop();
+      const b = await readBody(req);
+      const nextRole = b.role === "admin" ? "admin" : b.role === "broker" ? "broker" : "manager";
+      if (id === user.id && nextRole !== "admin") {
+        return sendJson(res, 400, { error: "Нельзя понизить роль текущего администратора" });
+      }
+      await pool.query("UPDATE users SET role = $1 WHERE id = $2", [nextRole, id]);
+      return sendJson(res, 200, await getFullAdminState(user));
+    }
+
     if (req.method === "DELETE" && p.startsWith("/api/users/")) {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Доступ запрещён" });
       const id = p.split("/").pop();

@@ -30,8 +30,7 @@ export const App: React.FC = () => {
   const embedSlug = params.get("embed");
   const initialProjectSlug = params.get("project") || embedSlug || "alatoo";
   const pathname = window.location.pathname.replace(/\/+$/, "");
-  const startInAdmin =
-    pathname === "/admin" || pathname === "/wp-admin" || params.get("admin") === "1";
+  const startInAdmin = pathname === "/admin" || params.get("admin") === "1";
 
   const [viewMode, setViewMode] = useState<"site" | "admin">(startInAdmin ? "admin" : "site");
   const [publicProjects, setPublicProjects] = useState<PublicProjectSummary[]>([]);
