@@ -198,6 +198,21 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- PUBLIC WIDGET ENDPOINTS (NO AUTH REQUIRED) ----
+    if (req.method === "GET" && p === "/api/public/projects") {
+      await releaseExpiredReservations();
+      const { rows } = await pool.query(`
+        SELECT p.id, p.slug, p.name, p.address, p.delivery_date, p.floors_count, p.accent_color,
+               COUNT(u.id) FILTER (WHERE u.status = 'available')::int AS free_count,
+               COUNT(u.id)::int AS total_units,
+               COALESCE(MIN(u.price) FILTER (WHERE u.status = 'available'), MIN(u.price), 0)::double precision AS min_price
+        FROM projects p
+        LEFT JOIN units u ON u.project_id = p.id
+        GROUP BY p.id
+        ORDER BY p.created_at ASC
+      `);
+      return sendJson(res, 200, { projects: rows });
+    }
+
     if (req.method === "GET" && p.startsWith("/api/public/projects/")) {
       const slug = decodeURIComponent(p.replace("/api/public/projects/", "").split("/")[0]);
       const data = await getPublicProjectState(slug);
@@ -431,6 +446,74 @@ const server = http.createServer(async (req, res) => {
       });
       res.end(csv);
       return;
+    }
+
+    // ---- BULK FLOOR & UNITS GENERATOR (ADMIN ONLY) ----
+    if (req.method === "POST" && p === "/api/units/generate") {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может генерировать этажи" });
+      const b = await readBody(req);
+      const projectId = String(b.project_id || "").trim();
+      const building = String(b.building || "Блок Б").trim() || "Блок Б";
+      const fromFloor = Math.max(1, Math.min(35, Number(b.from_floor || 2)));
+      const toFloor = Math.max(fromFloor, Math.min(35, Number(b.to_floor || fromFloor)));
+      const perFloor = Math.max(1, Math.min(6, Number(b.units_per_floor || 4)));
+      const basePpm = Math.max(400, Number(b.base_price_per_m2 || 1300));
+      if (!projectId) return sendJson(res, 400, { error: "Укажите project_id" });
+
+      const prefix = building.replace(/[^A-Za-zА-Яа-я0-9]/g, "").slice(-1).toUpperCase() || "B";
+      const templates = [
+        { rooms: 1, area: 46.5, orient: "Юг", view: "Вид на горы · Солнце 10:00–17:00" },
+        { rooms: 2, area: 70.2, orient: "Юго-Запад", view: "Угловая панорама · Солнце 13:00–19:00" },
+        { rooms: 3, area: 99.4, orient: "Юг / Запад", view: "Двусторонняя с лоджией · Солнце весь день" },
+        { rooms: 2, area: 65.8, orient: "Восток", view: "Тихий зелёный двор · Утреннее солнце" },
+        { rooms: 1, area: 42.0, orient: "Восток", view: "Вид во внутренний парк" },
+        { rooms: 3, area: 108.0, orient: "Юг", view: "Семейная планировка с 2 санузлами" },
+      ];
+      let createdCount = 0;
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        for (let fl = fromFloor; fl <= toFloor; fl++) {
+          const ppm = basePpm + (fl - fromFloor) * 25;
+          for (let i = 0; i < perFloor; i++) {
+            const tpl = templates[i % templates.length];
+            const suf = String(i + 1).padStart(2, "0");
+            const code = `${prefix}-${fl}${suf}`;
+            const uid = `u-${crypto.randomUUID().slice(0, 7)}`;
+            await client.query(
+              `INSERT INTO units (id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, orientation, view_label, notes)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'available', $10, $11, $12)`,
+              [
+                uid,
+                projectId,
+                code,
+                building,
+                fl,
+                tpl.rooms,
+                tpl.area,
+                ppm,
+                Math.round(tpl.area * ppm),
+                tpl.orient,
+                tpl.view,
+                `${building} · типовой этаж ${fl}`,
+              ]
+            );
+            createdCount++;
+          }
+        }
+        await client.query(
+          "UPDATE projects SET floors_count = GREATEST(floors_count, $1) WHERE id = $2",
+          [toFloor, projectId]
+        );
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 201, { created_count: createdCount, ...(await getFullAdminState(user)) });
     }
 
     // ---- DYNAMIC REPRICING (ADMIN ONLY) ----

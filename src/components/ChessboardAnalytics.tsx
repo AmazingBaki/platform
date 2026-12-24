@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, TrendingUp, Building2, CheckCircle2, Clock, FileSpreadsheet, SlidersHorizontal } from "lucide-react";
+import { Plus, TrendingUp, Building2, CheckCircle2, Clock, FileSpreadsheet, SlidersHorizontal, Layers } from "lucide-react";
 import { api } from "../api";
 import { DEAL_STAGES, formatMoney, STATUS_META, type AppState, type Unit, type UnitStatus } from "../types";
 
@@ -11,13 +11,22 @@ interface Props {
 }
 
 export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
-  const projUnits = state.units.filter((u) => u.project_id === projectId);
+  const projUnitsAll = state.units.filter((u) => u.project_id === projectId);
+  const buildings = Array.from(new Set(projUnitsAll.map((u) => u.building).filter(Boolean)));
+  const [buildingFilter, setBuildingFilter] = useState<string>("all");
+  const projUnits = buildingFilter === "all" ? projUnitsAll : projUnitsAll.filter((u) => u.building === buildingFilter);
   const projDeals = state.deals.filter((d) => d.project_id === projectId);
   const activeProj = state.projects.find((p) => p.id === projectId);
   const isAdmin = state.user.role === "admin";
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [showReprice, setShowReprice] = useState(false);
+  const [showGen, setShowGen] = useState(false);
+  const [genBuilding, setGenBuilding] = useState("Блок Б");
+  const [genFrom, setGenFrom] = useState(2);
+  const [genTo, setGenTo] = useState(9);
+  const [genPerFloor, setGenPerFloor] = useState(4);
+  const [genPpm, setGenPpm] = useState(1320);
   const [rpRooms, setRpRooms] = useState(0);
   const [rpMinFloor, setRpMinFloor] = useState(2);
   const [rpMaxFloor, setRpMaxFloor] = useState(6);
@@ -42,6 +51,26 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
 
   // Group units by floor descending (like real estate chessboard)
   const floors = Array.from(new Set(projUnits.map((u) => u.floor))).sort((a, b) => b - a);
+
+  async function handleGenerateFloors(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const res = await api.generateFloors({
+        project_id: projectId,
+        building: genBuilding.trim() || "Блок Б",
+        from_floor: genFrom,
+        to_floor: genTo,
+        units_per_floor: genPerFloor,
+        base_price_per_m2: genPpm,
+      });
+      onStateChange(res);
+      setShowGen(false);
+      setBuildingFilter("all");
+      notify(`Сгенерировано ${res.created_count} квартир (${genBuilding}, этажи ${genFrom}–${genTo})`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Ошибка генерации");
+    }
+  }
 
   async function handleReprice(e: React.FormEvent) {
     e.preventDefault();
@@ -141,6 +170,9 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
               </button>
               {isAdmin && (
                 <>
+                  <button type="button" className="mini-btn" onClick={() => setShowGen(!showGen)}>
+                    <Layers size={14} /> Генератор этажей
+                  </button>
                   <button type="button" className="mini-btn" onClick={() => setShowReprice(!showReprice)}>
                     <SlidersHorizontal size={14} /> Переоценка
                   </button>
@@ -151,6 +183,39 @@ export const ChessboardAnalytics: React.FC<Props> = ({ state, projectId, onState
               )}
             </div>
           </div>
+
+          {buildings.length > 1 && (
+            <div className="chess-building-tabs">
+              <button
+                type="button"
+                className={`mini-btn ${buildingFilter === "all" ? "active-tab" : ""}`}
+                onClick={() => setBuildingFilter("all")}
+              >
+                Все корпуса ({projUnitsAll.length})
+              </button>
+              {buildings.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  className={`mini-btn ${buildingFilter === b ? "active-tab" : ""}`}
+                  onClick={() => setBuildingFilter(b)}
+                >
+                  {b} ({projUnitsAll.filter((u) => u.building === b).length})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showGen && isAdmin && (
+            <form className="inline-add-form" onSubmit={handleGenerateFloors}>
+              <input value={genBuilding} onChange={(e) => setGenBuilding(e.target.value)} placeholder="Корпус (Блок Б)" required />
+              <input type="number" min={1} max={35} value={genFrom} onChange={(e) => setGenFrom(Number(e.target.value))} placeholder="От этажа" required />
+              <input type="number" min={1} max={35} value={genTo} onChange={(e) => setGenTo(Number(e.target.value))} placeholder="До этажа" required />
+              <input type="number" min={1} max={6} value={genPerFloor} onChange={(e) => setGenPerFloor(Number(e.target.value))} placeholder="Кв/этаж" required />
+              <input type="number" min={400} value={genPpm} onChange={(e) => setGenPpm(Number(e.target.value))} placeholder="$/м²" required />
+              <button type="submit" className="btn-accent sm">Создать</button>
+            </form>
+          )}
 
           {showReprice && isAdmin && (
             <form className="inline-add-form" onSubmit={handleReprice}>

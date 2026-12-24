@@ -12,7 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { api, getStoredToken, setStoredToken } from "./api";
-import type { AppState, PublicProjectState } from "./types";
+import type { AppState, PublicProjectState, PublicProjectSummary } from "./types";
 import { DeveloperSite } from "./components/DeveloperSite";
 import { LoginScreen } from "./components/LoginScreen";
 import { AdminDashboard } from "./components/AdminDashboard";
@@ -28,9 +28,12 @@ type AdminPage = "dashboard" | "projects" | "editor" | "crm" | "chess" | "team";
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const embedSlug = params.get("embed");
+  const initialProjectSlug = params.get("project") || embedSlug || "alatoo";
   const startInAdmin = params.get("admin") === "1";
 
   const [viewMode, setViewMode] = useState<"site" | "admin">(startInAdmin ? "admin" : "site");
+  const [publicProjects, setPublicProjects] = useState<PublicProjectSummary[]>([]);
+  const [publicSlug, setPublicSlug] = useState<string>(initialProjectSlug);
   const [publicData, setPublicData] = useState<PublicProjectState | null>(null);
   const [publicErr, setPublicErr] = useState<string | null>(null);
 
@@ -61,16 +64,25 @@ export const App: React.FC = () => {
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2500);
   }
 
+  // Load public projects portfolio list
+  useEffect(() => {
+    if (embedSlug || viewMode !== "site") return;
+    api
+      .listPublicProjects()
+      .then((res) => setPublicProjects(res.projects))
+      .catch(() => {});
+  }, [embedSlug, viewMode, publicData?.project.id]);
+
   // Load public site / embed project
   useEffect(() => {
     if (!embedSlug && viewMode !== "site") return;
-    const slug = embedSlug || "alatoo";
+    const slug = embedSlug || publicSlug || "alatoo";
     setPublicErr(null);
     api
       .getPublicProject(slug)
       .then(setPublicData)
       .catch((e) => setPublicErr(e.message || "Объект не найден"));
-  }, [embedSlug, viewMode]);
+  }, [embedSlug, viewMode, publicSlug]);
 
   // Check CRM session on mount and refresh CRM state when entering admin
   useEffect(() => {
@@ -175,7 +187,15 @@ export const App: React.FC = () => {
     return (
       <>
         <DeveloperSite
+          key={publicData.project.id}
           data={publicData}
+          projects={publicProjects}
+          onSelectProjectSlug={(slug) => {
+            setPublicSlug(slug);
+            const url = new URL(window.location.href);
+            url.searchParams.set("project", slug);
+            window.history.replaceState({}, "", url.toString());
+          }}
           onDataChange={setPublicData}
           notify={notify}
           onOpenCrm={() => setViewMode("admin")}

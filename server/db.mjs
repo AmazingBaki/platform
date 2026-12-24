@@ -224,6 +224,86 @@ export async function initSchema() {
       }
     }
 
+    // Ensure 2nd multi-block showcase project (ЖК «Панорама Парк») exists for portfolio switcher
+    const { rows: panRows } = await client.query("SELECT id FROM projects WHERE slug = 'panorama'");
+    if (panRows.length === 0) {
+      await client.query(
+        `INSERT INTO projects (id, slug, name, address, delivery_date, floors_count, accent_color)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        ["proj-panorama", "panorama", "ЖК «Панорама Парк»", "пр. Ч. Айтматова, 48", "II кв. 2027", 8, "#1B5E43"]
+      );
+
+      await client.query(
+        `INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order)
+         VALUES ($1, $2, $3, 'masterplan', 0, '/facade.jpg', 1000, 562, 0)`,
+        ["art-pan-facade", "proj-panorama", "Фасад ЖК «Панорама Парк»"]
+      );
+
+      const panPolys = [
+        ["01", [[204, 96], [405, 96], [405, 280], [204, 280]]],
+        ["02", [[545, 96], [872, 96], [872, 280], [545, 280]]],
+        ["03", [[204, 284], [405, 284], [405, 326], [582, 326], [582, 476], [204, 476]]],
+        ["04", [[582, 284], [872, 284], [872, 476], [582, 476]]],
+      ];
+      const panBands = [
+        { fl: 6, pts: [[134, 72], [866, 72], [866, 146], [134, 146]] },
+        { fl: 5, pts: [[82, 154], [918, 154], [918, 220], [82, 220]] },
+        { fl: 4, pts: [[82, 228], [918, 228], [918, 290], [82, 290]] },
+        { fl: 3, pts: [[82, 298], [918, 298], [918, 360], [82, 360]] },
+        { fl: 2, pts: [[82, 368], [918, 368], [918, 430], [82, 430]] },
+      ];
+      for (const b of panBands) {
+        await client.query(
+          `INSERT INTO artboards (id, project_id, name, kind, floor_number, image_url, width, height, sort_order)
+           VALUES ($1, 'proj-panorama', $2, 'floor', $3, $4, 1000, 562, $3)`,
+          [`art-pan-f${b.fl}`, `Этаж ${b.fl}`, b.fl, LIGHT_FLOORPLAN_SVG]
+        );
+        await client.query(
+          `INSERT INTO shapes (id, artboard_id, type, label, points, unit_id, target_artboard_id, color, tooltip_title, tooltip_body, visible)
+           VALUES ($1, 'art-pan-facade', 'polygon', $2, $3::jsonb, NULL, $4, '#1B5E43', $2, '', TRUE)`,
+          [`s-pan-fac-${b.fl}`, `${b.fl} этаж`, JSON.stringify(b.pts), `art-pan-f${b.fl}`]
+        );
+
+        const templates = [
+          { suf: "01", rooms: 1, area: 44.5, bld: "Блок А", orient: "Юг", view: "Вид на проспект и парк · Солнце 10:00–16:00" },
+          { suf: "02", rooms: 2, area: 69.8, bld: "Блок А", orient: "Юго-Запад", view: "Панорама гор и закат · Солнце 13:00–19:00" },
+          { suf: "03", rooms: 3, area: 98.4, bld: "Блок Б", orient: "Юг / Восток", view: "Угловая с террасой · Солнце весь день" },
+          { suf: "04", rooms: 2, area: 64.0, bld: "Блок Б", orient: "Восток", view: "Тихий зелёный двор · Утреннее солнце" },
+        ];
+        for (let idx = 0; idx < templates.length; idx++) {
+          const tpl = templates[idx];
+          const num = `${b.fl}${tpl.suf}`;
+          const uid = `u-pan-${num}`;
+          const ppm = 1190 + b.fl * 30;
+          const status = (b.fl + idx) % 5 === 0 ? "sold" : (b.fl + idx) % 4 === 0 ? "reserved" : "available";
+          await client.query(
+            `INSERT INTO units (id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, reserved_until, orientation, view_label, notes)
+             VALUES ($1, 'proj-panorama', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+            [
+              uid,
+              `P-${num}`,
+              tpl.bld,
+              b.fl,
+              tpl.rooms,
+              tpl.area,
+              ppm,
+              Math.round(tpl.area * ppm),
+              status,
+              status === "reserved" ? new Date(Date.now() + 36 * 3600 * 1000).toISOString() : null,
+              tpl.orient,
+              tpl.view,
+              `${tpl.bld} · панорамное остекление, высота потолков 3.05 м`,
+            ]
+          );
+          await client.query(
+            `INSERT INTO shapes (id, artboard_id, type, label, points, unit_id, target_artboard_id, color, tooltip_title, tooltip_body, visible)
+             VALUES ($1, $2, 'polygon', $3, $4::jsonb, $5, NULL, '#1E7E5A', $6, '', TRUE)`,
+            [`s-pan-f${b.fl}-${num}`, `art-pan-f${b.fl}`, `P-${num}`, JSON.stringify(panPolys[idx][1]), uid, `Квартира P-${num}`]
+          );
+        }
+      }
+    }
+
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

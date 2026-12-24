@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowDown, ArrowUpRight, Heart, Lock, MapPin, Phone, X } from "lucide-react";
 import { api } from "../api";
-import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
+import { formatMoney, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 import { CompareDrawer } from "./CompareDrawer";
@@ -15,21 +15,44 @@ const ARCH_GALLERY = [
 
 interface Props {
   data: PublicProjectState;
+  projects?: PublicProjectSummary[];
+  onSelectProjectSlug?: (slug: string) => void;
   onDataChange: (next: PublicProjectState) => void;
   notify: (msg: string) => void;
   onOpenCrm: () => void;
 }
 
-export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onOpenCrm }) => {
+export const DeveloperSite: React.FC<Props> = ({
+  data,
+  projects = [],
+  onSelectProjectSlug,
+  onDataChange,
+  notify,
+  onOpenCrm,
+}) => {
   const { project, units } = data;
   const freeUnits = units.filter((u) => u.status === "available");
   const minPrice = freeUnits.length ? Math.min(...freeUnits.map((u) => u.price)) : 65000;
   const minArea = units.length ? Math.min(...units.map((u) => u.area)) : 48;
   const maxArea = units.length ? Math.max(...units.map((u) => u.area)) : 103;
 
-  // Catalog filter
+  // Catalog filter, building filter, sort & pagination
   const [catRooms, setCatRooms] = useState<number>(0);
-  const catalogUnits = freeUnits.filter((u) => (catRooms === 0 ? true : u.rooms === catRooms)).slice(0, 6);
+  const [catBuilding, setCatBuilding] = useState<string>("all");
+  const [catSort, setCatSort] = useState<"price_asc" | "price_desc" | "area_desc" | "floor_asc">("price_asc");
+  const [visibleCount, setVisibleCount] = useState<number>(6);
+
+  const buildings = Array.from(new Set(units.map((u) => u.building).filter(Boolean)));
+  const filteredCatalog = freeUnits
+    .filter((u) => (catRooms === 0 ? true : u.rooms === catRooms))
+    .filter((u) => (catBuilding === "all" ? true : u.building === catBuilding))
+    .sort((a, b) => {
+      if (catSort === "price_asc") return a.price - b.price;
+      if (catSort === "price_desc") return b.price - a.price;
+      if (catSort === "area_desc") return b.area - a.area;
+      return a.floor - b.floor;
+    });
+  const catalogUnits = filteredCatalog.slice(0, visibleCount);
 
   // Architecture gallery (D2)
   const [galleryIdx, setGalleryIdx] = useState<number>(0);
@@ -138,6 +161,25 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
         </header>
 
         <div className="site-wrap lux-hero-content">
+          {projects.length > 1 && onSelectProjectSlug && (
+            <div className="lux-portfolio-bar" role="group" aria-label="Объекты застройщика">
+              <span className="lpb-label">Объекты ({projects.length}):</span>
+              <div className="lpb-pills">
+                {projects.map((pr) => (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    className={`lpb-pill ${pr.slug === project.slug ? "active" : ""}`}
+                    onClick={() => onSelectProjectSlug(pr.slug)}
+                  >
+                    <strong>{pr.name}</strong>
+                    <span className="mono">{pr.free_count} кв. · от {formatMoney(pr.min_price)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="lux-hero-bottom">
             <div className="lux-hero-left">
               <p className="lux-kicker">{project.address} · Сдача {project.delivery_date}</p>
@@ -168,6 +210,14 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               </div>
             </div>
           </div>
+
+          {filteredCatalog.length > visibleCount && (
+            <div className="lux-show-more-wrap">
+              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
+                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -192,6 +242,14 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               onToggleShortlist={toggleShortlist}
             />
           </div>
+
+          {filteredCatalog.length > visibleCount && (
+            <div className="lux-show-more-wrap">
+              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
+                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -203,17 +261,62 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               <h2>Актуальные предложения</h2>
             </div>
 
-            <div className="lux-cat-filters">
-              {[0, 1, 2, 3].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`lux-fbtn ${catRooms === r ? "active" : ""}`}
-                  onClick={() => setCatRooms(r)}
-                >
-                  {r === 0 ? `Все (${freeUnits.length})` : `${r}-комнатные`}
-                </button>
-              ))}
+            <div className="lux-catalog-toolbar">
+              <div className="lux-cat-filters">
+                {[0, 1, 2, 3].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`lux-fbtn ${catRooms === r ? "active" : ""}`}
+                    onClick={() => {
+                      setCatRooms(r);
+                      setVisibleCount(6);
+                    }}
+                  >
+                    {r === 0 ? `Все (${freeUnits.length})` : `${r}-комнатные`}
+                  </button>
+                ))}
+              </div>
+
+              {buildings.length > 1 && (
+                <div className="lux-cat-filters">
+                  <button
+                    type="button"
+                    className={`lux-fbtn ${catBuilding === "all" ? "active" : ""}`}
+                    onClick={() => {
+                      setCatBuilding("all");
+                      setVisibleCount(6);
+                    }}
+                  >
+                    Все блоки
+                  </button>
+                  {buildings.map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      className={`lux-fbtn ${catBuilding === b ? "active" : ""}`}
+                      onClick={() => {
+                        setCatBuilding(b);
+                        setVisibleCount(6);
+                      }}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <select
+                className="lux-sort-select"
+                aria-label="Сортировка квартир"
+                value={catSort}
+                onChange={(e) => setCatSort(e.target.value as typeof catSort)}
+              >
+                <option value="price_asc">Сначала дешевле</option>
+                <option value="price_desc">Сначала дороже</option>
+                <option value="area_desc">По площади (больше)</option>
+                <option value="floor_asc">По этажу (снизу вверх)</option>
+              </select>
             </div>
           </div>
 
@@ -243,7 +346,9 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
                 </div>
 
                 <div className="lac-specs mono">
-                  <span>{u.floor} этаж</span>
+                  <span>{u.building}</span>
+                  <span>·</span>
+                  <span>{u.floor} эт.</span>
                   <span>·</span>
                   <span>{u.area} м²</span>
                   <span>·</span>
@@ -263,6 +368,14 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               </div>
             ))}
           </div>
+
+          {filteredCatalog.length > visibleCount && (
+            <div className="lux-show-more-wrap">
+              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
+                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -358,6 +471,14 @@ export const DeveloperSite: React.FC<Props> = ({ data, onDataChange, notify, onO
               </div>
             </div>
           </div>
+
+          {filteredCatalog.length > visibleCount && (
+            <div className="lux-show-more-wrap">
+              <button type="button" className="est-pdf-btn" style={{ maxWidth: 280 }} onClick={() => setVisibleCount((n) => n + 6)}>
+                Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

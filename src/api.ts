@@ -1,4 +1,4 @@
-import type { AppState, Artboard, Deal, MapShape, Project, PublicProjectState, Unit, UserRole } from "./types";
+import type { AppState, Artboard, Deal, MapShape, Project, PublicProjectState, PublicProjectSummary, Unit, UserRole } from "./types";
 
 const TOKEN_KEY = "planflow_token";
 
@@ -37,6 +37,7 @@ export const api = {
   getState: () => req<AppState>("/api/state"),
 
   // Public Embed Widget (NO AUTH)
+  listPublicProjects: () => req<{ projects: PublicProjectSummary[] }>("/api/public/projects", undefined, false),
   getPublicProject: (slug: string) =>
     req<PublicProjectState>(`/api/public/projects/${encodeURIComponent(slug)}`, undefined, false),
   submitPublicLead: (slug: string, data: Partial<Deal> & { reserve_unit?: boolean }) =>
@@ -88,6 +89,15 @@ export const api = {
     percent?: number;
     delta_per_m2?: number;
   }) => req<AppState & { updated_count: number }>("/api/units/reprice", { method: "POST", body: JSON.stringify(data) }),
+
+  generateFloors: (data: {
+    project_id: string;
+    building: string;
+    from_floor: number;
+    to_floor: number;
+    units_per_floor: number;
+    base_price_per_m2: number;
+  }) => req<AppState & { created_count: number }>("/api/units/generate", { method: "POST", body: JSON.stringify(data) }),
 
   updateProjectTelegram: (projectId: string, data: { telegram_bot_token: string; telegram_chat_id: string }) =>
     req<AppState>(`/api/projects/${projectId}/telegram`, { method: "PATCH", body: JSON.stringify(data) }),

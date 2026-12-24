@@ -99,6 +99,19 @@ export interface PublicProjectState {
   shapes: MapShape[];
 }
 
+export interface PublicProjectSummary {
+  id: string;
+  slug: string;
+  name: string;
+  address: string;
+  delivery_date: string;
+  floors_count: number;
+  accent_color: string;
+  free_count: number;
+  total_units: number;
+  min_price: number;
+}
+
 export const STATUS_META: Record<UnitStatus, { label: string; color: string; bg: string }> = {
   available: { label: "Свободно", color: "#1E7E5A", bg: "rgba(30,126,90,0.14)" },
   reserved: { label: "Бронь", color: "#C48824", bg: "rgba(207,162,85,0.18)" },
