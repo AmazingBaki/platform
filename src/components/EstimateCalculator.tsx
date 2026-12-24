@@ -23,6 +23,15 @@ interface Props {
 
 const KGS_RATE = 87.5;
 
+function escapeHtml(val: unknown): string {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 const FINISH_TIERS = [
   { id: "pso", label: "ПСО (без отделки)", rate: 0, desc: "Свободная планировка, стяжка, входная дверь" },
   { id: "whitebox", label: "White Box", rate: 140, desc: "Предчистовая: стены под покраску, электрика, сантехника" },
@@ -127,16 +136,17 @@ export function EstimateCalculator({
   const handlePrintPdf = () => {
     const win = window.open("", "_blank", "width=840,height=920");
     if (!win) return;
+    win.opener = null;
     const today = new Date().toLocaleDateString("ru-RU");
     const rowsHtml = [
-      `<tr><td>Квартира № ${selectedUnit.code} (${selectedUnit.rooms}-комн., ${selectedUnit.area} м², ${selectedUnit.floor} этаж)</td><td style="text-align:right;font-family:monospace">${fmt(calc.basePrice)}</td></tr>`,
+      `<tr><td>Квартира № ${escapeHtml(selectedUnit.code)} (${escapeHtml(selectedUnit.rooms)}-комн., ${escapeHtml(selectedUnit.area)} м², ${escapeHtml(selectedUnit.floor)} этаж)</td><td style="text-align:right;font-family:monospace">${escapeHtml(fmt(calc.basePrice))}</td></tr>`,
       calc.discount > 0
-        ? `<tr><td>Скидка 5% при 100% оплате</td><td style="text-align:right;font-family:monospace;color:#1B5E43">−${fmt(calc.discount)}</td></tr>`
+        ? `<tr><td>Скидка 5% при 100% оплате</td><td style="text-align:right;font-family:monospace;color:#1B5E43">−${escapeHtml(fmt(calc.discount))}</td></tr>`
         : "",
-      `<tr><td>Пакет отделки: ${calc.finish.label} (${calc.finish.rate} $/м² × ${selectedUnit.area} м²)</td><td style="text-align:right;font-family:monospace">${fmt(calc.finishCost)}</td></tr>`,
+      `<tr><td>Пакет отделки: ${escapeHtml(calc.finish.label)} (${escapeHtml(calc.finish.rate)} $/м² × ${escapeHtml(selectedUnit.area)} м²)</td><td style="text-align:right;font-family:monospace">${escapeHtml(fmt(calc.finishCost))}</td></tr>`,
       ...calc.chosenExtras.map(
         (e) =>
-          `<tr><td>Доп. опция: ${e.label}</td><td style="text-align:right;font-family:monospace">${fmt(e.price)}</td></tr>`
+          `<tr><td>Доп. опция: ${escapeHtml(e.label)}</td><td style="text-align:right;font-family:monospace">${escapeHtml(fmt(e.price))}</td></tr>`
       ),
     ]
       .filter(Boolean)
@@ -146,7 +156,7 @@ export function EstimateCalculator({
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
-  <title>Смета — ${project.name} · Кв. ${selectedUnit.code}</title>
+  <title>Смета — ${escapeHtml(project.name)} · Кв. ${escapeHtml(selectedUnit.code)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #14161A; margin: 40px; line-height: 1.5; }
     .top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #14161A; padding-bottom: 16px; margin-bottom: 24px; }
@@ -165,29 +175,29 @@ export function EstimateCalculator({
   <div class="top">
     <div>
       <div class="sub">Предварительная смета покупки и отделки</div>
-      <h1>${project.name} — Квартира № ${selectedUnit.code}</h1>
+      <h1>${escapeHtml(project.name)} — Квартира № ${escapeHtml(selectedUnit.code)}</h1>
     </div>
     <div class="sub" style="text-align:right">
-      Дата: ${today}<br/>
-      Адрес: ${project.address}
+      Дата: ${escapeHtml(today)}<br/>
+      Адрес: ${escapeHtml(project.address)}
     </div>
   </div>
   <table>
-    <thead><tr><th>Статья расходов</th><th style="text-align:right">Сумма (${currency})</th></tr></thead>
+    <thead><tr><th>Статья расходов</th><th style="text-align:right">Сумма (${escapeHtml(currency)})</th></tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table>
   <div class="total">
     <span>Итого «Под ключ»</span>
-    <strong>${fmt(calc.totalUsd)}</strong>
+    <strong>${escapeHtml(fmt(calc.totalUsd))}</strong>
   </div>
   <div class="pay">
-    <strong>Условия оплаты:</strong> ${calc.paymentLabel}<br/>
-    <strong>Первоначальный взнос:</strong> ${fmt(calc.downPaymentUsd)}
-    ${calc.monthlyUsd > 0 ? `<br/><strong>Ежемесячный платёж:</strong> ${fmt(calc.monthlyUsd)} / мес` : ""}
+    <strong>Условия оплаты:</strong> ${escapeHtml(calc.paymentLabel)}<br/>
+    <strong>Первоначальный взнос:</strong> ${escapeHtml(fmt(calc.downPaymentUsd))}
+    ${calc.monthlyUsd > 0 ? `<br/><strong>Ежемесячный платёж:</strong> ${escapeHtml(fmt(calc.monthlyUsd))} / мес` : ""}
   </div>
   <div class="foot">
-    <span>${project.name} · Сдача: ${project.delivery_date}</span>
-    <span>Курс расчёта: 1 USD = ${KGS_RATE} KGS</span>
+    <span>${escapeHtml(project.name)} · Сдача: ${escapeHtml(project.delivery_date)}</span>
+    <span>Курс расчёта: 1 USD = ${escapeHtml(KGS_RATE)} KGS</span>
   </div>
   <script>window.onload = function(){ window.print(); };</script>
 </body>

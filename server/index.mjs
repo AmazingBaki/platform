@@ -1,6 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { pool, initSchema, hashPassword, LIGHT_FLOORPLAN_SVG } from "./db.mjs";
+import { pool, initSchema, hashPassword, verifyPassword, LIGHT_FLOORPLAN_SVG } from "./db.mjs";
 
 const PORT = Number(process.env.PORT || 4180);
 
@@ -48,7 +48,7 @@ async function getAuthUser(req) {
     `SELECT u.id, u.name, u.email, u.role, u.created_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
-     WHERE s.token = $1`,
+     WHERE s.token = $1 AND s.expires_at > NOW()`,
     [token]
   );
   return rows[0] || null;
@@ -122,7 +122,19 @@ const server = http.createServer(async (req, res) => {
 
     // ---- UNIVERSAL EMBED SCRIPT ----
     if (req.method === "GET" && p === "/embed.js") {
-      const origin = url.searchParams.get("app") || "http://localhost:5174";
+      const FALLBACK_ORIGIN = "http://localhost:5174";
+      let safeOrigin = FALLBACK_ORIGIN;
+      const rawApp = url.searchParams.get("app");
+      if (rawApp) {
+        try {
+          const parsed = new URL(rawApp);
+          if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+            safeOrigin = parsed.origin;
+          }
+        } catch {
+          safeOrigin = FALLBACK_ORIGIN;
+        }
+      }
       const script = `(function(){
   document.querySelectorAll('[data-planflow]').forEach(function(el){
     if (el.dataset.pfMounted) return;
@@ -130,7 +142,7 @@ const server = http.createServer(async (req, res) => {
     var slug = el.getAttribute('data-planflow') || 'alatoo';
     var h = el.getAttribute('data-height') || '760px';
     var iframe = document.createElement('iframe');
-    iframe.src = '${origin}/?embed=' + encodeURIComponent(slug);
+    iframe.src = ${JSON.stringify(safeOrigin)} + '/?embed=' + encodeURIComponent(slug);
     iframe.style.width = '100%';
     iframe.style.height = h;
     iframe.style.border = '0';
@@ -164,31 +176,78 @@ const server = http.createServer(async (req, res) => {
       if (!project) return sendJson(res, 404, { error: "Проект не найден" });
 
       const b = await readBody(req);
-      const id = `d-${crypto.randomUUID().slice(0, 8)}`;
-      const unitId = b.unit_id || null;
-      const stage = b.reserve_unit ? "reserved" : "new";
-
-      await pool.query(
-        `INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [
-          id,
-          project.id,
-          b.client_name || "Покупатель с сайта",
-          b.phone || "",
-          b.email || "",
-          unitId,
-          stage,
-          Number(b.budget || 0),
-          "Алина",
-          b.source || "Виджет на сайте",
-          b.notes || "",
-        ]
-      );
-
-      if (unitId && b.reserve_unit) {
-        await pool.query("UPDATE units SET status = 'reserved' WHERE id = $1 AND status = 'available'", [unitId]);
+      const clientName = String(b.client_name || "").trim() || "Покупатель с сайта";
+      const phone = String(b.phone || "").trim();
+      const email = String(b.email || "").trim();
+      if (!phone && !email) {
+        return sendJson(res, 400, { error: "Укажите телефон или email" });
       }
+
+      const budget =
+        b.budget !== undefined && b.budget !== null && b.budget !== "" ? Number(b.budget) : 0;
+      if (!Number.isFinite(budget) || budget < 0) {
+        return sendJson(res, 400, { error: "Некорректный бюджет" });
+      }
+
+      const reserveUnit = Boolean(b.reserve_unit);
+      const unitId = String(b.unit_id || "").trim() || null;
+      if (reserveUnit && !unitId) {
+        return sendJson(res, 400, { error: "Для бронирования необходимо указать квартиру" });
+      }
+
+      const id = `d-${crypto.randomUUID().slice(0, 8)}`;
+      const stage = reserveUnit ? "reserved" : "new";
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        if (reserveUnit) {
+          const upd = await client.query(
+            "UPDATE units SET status = 'reserved' WHERE id = $1 AND project_id = $2 AND status = 'available' RETURNING id",
+            [unitId, project.id]
+          );
+          if (upd.rowCount === 0) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 409, { error: "Квартира уже забронирована или недоступна" });
+          }
+        } else if (unitId) {
+          const unitCheck = await client.query(
+            "SELECT id FROM units WHERE id = $1 AND project_id = $2",
+            [unitId, project.id]
+          );
+          if (unitCheck.rowCount === 0) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Квартира не найдена в этом проекте" });
+          }
+        }
+
+        await client.query(
+          `INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            id,
+            project.id,
+            clientName,
+            phone,
+            email,
+            unitId,
+            stage,
+            budget,
+            "Алина",
+            b.source || "Виджет на сайте",
+            b.notes || "",
+          ]
+        );
+
+        await client.query("COMMIT");
+      } catch (txErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
+      }
+
       return sendJson(res, 201, { id, ...(await getPublicProjectState(slug)) });
     }
 
@@ -199,11 +258,19 @@ const server = http.createServer(async (req, res) => {
       const pw = String(b.password || "");
       const { rows } = await pool.query("SELECT * FROM users WHERE LOWER(email) = $1", [email]);
       const user = rows[0];
-      if (!user || user.password_hash !== hashPassword(pw)) {
+      if (!user || !verifyPassword(pw, user.password_hash)) {
         return sendJson(res, 401, { error: "Неверный email или пароль" });
       }
+      if (!user.password_hash.startsWith("scrypt$")) {
+        const upgradedHash = hashPassword(pw);
+        await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [upgradedHash, user.id]);
+      }
       const token = crypto.randomBytes(24).toString("hex");
-      await pool.query("INSERT INTO sessions (token, user_id) VALUES ($1, $2)", [token, user.id]);
+      await pool.query("DELETE FROM sessions WHERE expires_at <= NOW()");
+      await pool.query(
+        "INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '7 days')",
+        [token, user.id]
+      );
       const safeUser = { id: user.id, name: user.name, email: user.email, role: user.role };
       return sendJson(res, 200, { token, ...(await getFullAdminState(safeUser)) });
     }

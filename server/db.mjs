@@ -18,7 +18,29 @@ export const pool = new Pool({
 });
 
 export function hashPassword(pw) {
-  return crypto.createHash("sha256").update(`pf_salt_2026:${pw}`).digest("hex");
+  const saltHex = crypto.randomBytes(16).toString("hex");
+  const hashHex = crypto.scryptSync(String(pw), saltHex, 64).toString("hex");
+  return `scrypt$${saltHex}$${hashHex}`;
+}
+
+export function verifyPassword(pw, storedHash) {
+  if (typeof storedHash !== "string" || !storedHash) return false;
+  const password = String(pw);
+  if (storedHash.startsWith("scrypt$")) {
+    const parts = storedHash.split("$");
+    if (parts.length !== 3) return false;
+    const [, saltHex, hashHex] = parts;
+    if (!saltHex || !/^[0-9a-f]{128}$/i.test(hashHex)) return false;
+    const expectedBuf = Buffer.from(hashHex, "hex");
+    const derivedBuf = crypto.scryptSync(password, saltHex, 64);
+    if (derivedBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(derivedBuf, expectedBuf);
+  }
+  if (!/^[0-9a-f]{64}$/i.test(storedHash)) return false;
+  const legacyBuf = crypto.createHash("sha256").update(`pf_salt_2026:${password}`).digest();
+  const storedBuf = Buffer.from(storedHash, "hex");
+  if (legacyBuf.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(legacyBuf, storedBuf);
 }
 
 export const LIGHT_FLOORPLAN_SVG = "/floorplan.jpg";
