@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Building2,
+  Box,
   PenTool,
   KanbanSquare,
   Grid3X3,
@@ -26,8 +27,12 @@ import { ChessboardAnalytics } from "./components/ChessboardAnalytics";
 import { TeamRoles } from "./components/TeamRoles";
 import { SiteContentEditor } from "./components/SiteContentEditor";
 
+const Admin3DBuilder = React.lazy(() =>
+  import("./components/Admin3DBuilder").then((m) => ({ default: m.Admin3DBuilder }))
+);
+
 type AdminPage = "dashboard" | "projects" | "crm" | "team";
-type ProjectTab = "chess" | "editor" | "crm" | "content" | "overview";
+type ProjectTab = "chess" | "editor" | "map3d" | "crm" | "content" | "overview";
 
 function parseProjectSlugFromLocation(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -299,6 +304,7 @@ export const App: React.FC = () => {
   const projectTabLabels: Record<ProjectTab, string> = {
     chess: "Квартиры",
     editor: "Фасад и этажи",
+    map3d: "3D-карта",
     crm: "Заявки",
     content: "Тексты и цены",
     overview: "Обзор",
@@ -473,6 +479,13 @@ export const App: React.FC = () => {
                 )}
                 <button
                   type="button"
+                  className={projectTab === "map3d" ? "active" : ""}
+                  onClick={() => setProjectTab("map3d")}
+                >
+                  <Box size={14} /> 3D-карта
+                </button>
+                <button
+                  type="button"
                   className={projectTab === "crm" ? "active" : ""}
                   onClick={() => setProjectTab("crm")}
                 >
@@ -512,6 +525,16 @@ export const App: React.FC = () => {
                 onStateChange={setState}
                 notify={notify}
               />
+            )}
+            {projectTab === "map3d" && (
+              <Suspense fallback={<div className="dash-shell"><p className="muted">Загрузка 3D-конструктора…</p></div>}>
+                <Admin3DBuilder
+                  state={state}
+                  projectId={openedProject.id}
+                  onStateChange={setState}
+                  notify={notify}
+                />
+              </Suspense>
             )}
             {projectTab === "crm" && (
               <CrmKanban

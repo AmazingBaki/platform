@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   Calculator,
   Compass,
@@ -12,7 +13,22 @@ import {
   Sunset,
   X,
 } from "lucide-react";
-import { formatMoney, STATUS_META, type PublicProjectState, type Unit } from "../types";
+import {
+  formatMoney,
+  getScene3DConfig,
+  STATUS_META,
+  type FacadeStyle3D,
+  type PublicProjectState,
+  type Scene3DConfig,
+  type Unit,
+} from "../types";
+
+const FACADE_PALETTES: Record<FacadeStyle3D, { slab: number; podium: number; core: number }> = {
+  travertine: { slab: 0xd8cfc0, podium: 0x1c202a, core: 0x232834 },
+  graphite: { slab: 0x3b4252, podium: 0x11151d, core: 0x1b202b },
+  minimal_white: { slab: 0xf1f3f5, podium: 0x272c38, core: 0x2e3442 },
+  brick: { slab: 0x8f5542, podium: 0x1f1c1c, core: 0x292424 },
+};
 
 interface Props {
   data: PublicProjectState;
@@ -23,6 +39,7 @@ interface Props {
   onToggleShortlist: (unitId: string) => void;
   onOpenEstimate: (unit: Unit) => void;
   onBookUnit: (unit: Unit) => void;
+  configOverride?: Scene3DConfig;
 }
 
 type TimeOfDay = "morning" | "day" | "sunset";
@@ -108,7 +125,9 @@ export const Building3DExplorer: React.FC<Props> = ({
   onToggleShortlist,
   onOpenEstimate,
   onBookUnit,
+  configOverride,
 }) => {
+  const cfg = configOverride || getScene3DConfig(data.project);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("day");
@@ -257,19 +276,20 @@ export const Building3DExplorer: React.FC<Props> = ({
     compassRing.position.y = 0.04;
     scene.add(compassRing);
 
-    // Shared architectural materials
+    // Shared architectural materials (driven by Scene3DConfig palette)
+    const palette = FACADE_PALETTES[cfg.facade_style] || FACADE_PALETTES.travertine;
     const travertineMat = new THREE.MeshStandardMaterial({
-      color: 0xd8cfc0,
+      color: palette.slab,
       roughness: 0.72,
       metalness: 0.05,
     });
     const darkBronzeMat = new THREE.MeshStandardMaterial({
-      color: 0x1c202a,
+      color: palette.podium,
       roughness: 0.35,
       metalness: 0.65,
     });
     const slabMat = new THREE.MeshStandardMaterial({
-      color: 0x232834,
+      color: palette.core,
       roughness: 0.55,
       metalness: 0.25,
     });
@@ -290,36 +310,73 @@ export const Building3DExplorer: React.FC<Props> = ({
       roughness: 0.9,
     });
 
+    const siteRoot = new THREE.Group();
+    siteRoot.rotation.y = (cfg.rotation_deg * Math.PI) / 180;
+    scene.add(siteRoot);
+
+    // Optional uploaded .glb model from architect
+    let glbCancelled = false;
+    if (cfg.glb_url) {
+      const loader = new GLTFLoader();
+      loader.load(
+        cfg.glb_url,
+        (gltf) => {
+          if (glbCancelled) return;
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+          const scale = 16 / maxDim;
+          model.scale.setScalar(scale);
+          model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+          model.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
+          siteRoot.add(model);
+        },
+        undefined,
+        () => {}
+      );
+    }
+
     // Build stylized courtyard trees
-    const treePositions: [number, number][] = multiBuilding
-      ? [
-          [-13, 6],
-          [-12, -7],
-          [0, 8.5],
-          [0, -8.5],
-          [13, 6.5],
-          [12.5, -6.5],
-        ]
-      : [
-          [-8.8, 5.2],
-          [-8.2, -5.5],
-          [8.6, 5.4],
-          [8.4, -5.0],
-          [0, 8.2],
-        ];
-    for (const [tx, tz] of treePositions) {
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 1.1, 8), trunkMat);
-      trunk.position.y = 0.55;
-      trunk.castShadow = true;
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.92, 1), treeFoliageMat);
-      crown.position.y = 1.75;
-      crown.scale.set(1, 1.15, 1);
-      crown.castShadow = true;
-      crown.receiveShadow = true;
-      tree.add(trunk, crown);
-      tree.position.set(tx, 0, tz);
-      scene.add(tree);
+    if (cfg.show_trees) {
+      const treePositions: [number, number][] = multiBuilding
+        ? [
+            [-13, 6],
+            [-12, -7],
+            [0, 8.5],
+            [0, -8.5],
+            [13, 6.5],
+            [12.5, -6.5],
+          ]
+        : [
+            [-8.8, 5.2],
+            [-8.2, -5.5],
+            [8.6, 5.4],
+            [8.4, -5.0],
+            [0, 8.2],
+          ];
+      for (const [tx, tz] of treePositions) {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 1.1, 8), trunkMat);
+        trunk.position.y = 0.55;
+        trunk.castShadow = true;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.92, 1), treeFoliageMat);
+        crown.position.y = 1.75;
+        crown.scale.set(1, 1.15, 1);
+        crown.castShadow = true;
+        crown.receiveShadow = true;
+        tree.add(trunk, crown);
+        tree.position.set(tx, 0, tz);
+        siteRoot.add(tree);
+      }
     }
 
     // Build each building & interactive floor/unit meshes
@@ -338,13 +395,13 @@ export const Building3DExplorer: React.FC<Props> = ({
       trunkMat,
     ];
 
-    const floorHeight = 1.65;
+    const floorHeight = Math.max(1.1, Math.min(2.6, cfg.floor_height || 1.65));
     const podiumHeight = 1.85;
-    const bldgWidth = 10.6;
-    const bldgDepth = 6.8;
-    const spacingX = 14.2;
+    const bldgWidth = Math.max(7, Math.min(18, cfg.building_width || 10.6));
+    const bldgDepth = Math.max(4.5, Math.min(14, cfg.building_depth || 6.8));
+    const spacingX = Math.max(bldgWidth + 1.8, Math.min(24, cfg.block_spacing || 14.2));
 
-    buildings.forEach((bName, bIdx) => {
+    if (!cfg.glb_url) buildings.forEach((bName, bIdx) => {
       const offsetX = buildings.length === 1 ? 0 : (bIdx - (buildings.length - 1) / 2) * spacingX;
       const bUnits = data.units.filter((u) => (u.building || "Блок А") === bName);
       const bFloors = Array.from(new Set(bUnits.map((u) => u.floor))).sort((a, b) => a - b);
@@ -358,14 +415,14 @@ export const Building3DExplorer: React.FC<Props> = ({
       podium.position.set(offsetX, podiumHeight / 2, 0);
       podium.castShadow = true;
       podium.receiveShadow = true;
-      scene.add(podium);
+      siteRoot.add(podium);
 
       // Warm lit lobby windows
       const lobbyWinGeo = new THREE.BoxGeometry(bldgWidth - 0.8, podiumHeight * 0.62, bldgDepth + 0.86);
       disposableGeos.push(lobbyWinGeo);
       const lobbyWin = new THREE.Mesh(lobbyWinGeo, lobbyGlassMat);
       lobbyWin.position.set(offsetX, podiumHeight * 0.48, 0);
-      scene.add(lobbyWin);
+      siteRoot.add(lobbyWin);
 
       // Each residential floor
       const allFloorNumbers: number[] = [];
@@ -474,7 +531,7 @@ export const Building3DExplorer: React.FC<Props> = ({
           fGroup.add(ph);
         }
 
-        scene.add(fGroup);
+        siteRoot.add(fGroup);
         floorGroups.push({ building: bName, floor: floorNum, group: fGroup, baseY });
       });
 
@@ -493,7 +550,7 @@ export const Building3DExplorer: React.FC<Props> = ({
       parapet.position.y = 0.65;
       parapet.castShadow = true;
       roofGroup.add(roofSlab, parapet);
-      scene.add(roofGroup);
+      siteRoot.add(roofGroup);
       floorGroups.push({ building: bName, floor: 999, group: roofGroup, baseY: roofY });
     });
 
@@ -656,6 +713,7 @@ export const Building3DExplorer: React.FC<Props> = ({
     animate();
 
     return () => {
+      glbCancelled = true;
       cancelAnimationFrame(animId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
@@ -666,7 +724,20 @@ export const Building3DExplorer: React.FC<Props> = ({
       disposableMats.forEach((m) => m.dispose());
       renderer.dispose();
     };
-  }, [data.project.id, buildings, data.units, data.project.floors_count]);
+  }, [
+    data.project.id,
+    buildings,
+    data.units,
+    data.project.floors_count,
+    cfg.facade_style,
+    cfg.building_width,
+    cfg.building_depth,
+    cfg.floor_height,
+    cfg.block_spacing,
+    cfg.rotation_deg,
+    cfg.show_trees,
+    cfg.glb_url,
+  ]);
 
   if (webglError) {
     return (

@@ -111,6 +111,9 @@ export const api = {
   testProjectTelegram: (projectId: string) =>
     req<{ ok: boolean; sent: boolean; message: string }>(`/api/projects/${projectId}/telegram/test`, { method: "POST" }),
 
+  uploadModel3D: (filename: string, data_base64: string) =>
+    req<{ url: string }>("/api/uploads/model", { method: "POST", body: JSON.stringify({ filename, data_base64 }) }),
+
   downloadExportCsv: async (kind: "chessboard" | "deals", projectId: string) => {
     const token = getStoredToken();
     const res = await fetch(`/api/export/${kind}.csv?project_id=${encodeURIComponent(projectId)}`, {

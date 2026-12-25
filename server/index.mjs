@@ -1,6 +1,13 @@
 import http from "node:http";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { pool, initSchema, hashPassword, verifyPassword, LIGHT_FLOORPLAN_SVG } from "./db.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const UPLOADS_DIR = path.join(__dirname, "uploads");
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const PORT = Number(process.env.PORT || 4180);
 
@@ -232,6 +239,24 @@ const server = http.createServer(async (req, res) => {
       const data = await getPublicProjectState(slug);
       if (!data) return sendJson(res, 404, { error: "Проект не найден" });
       return sendJson(res, 200, data);
+    }
+
+    // Public uploaded 3D models (.glb / .gltf)
+    if (req.method === "GET" && p.startsWith("/api/uploads/")) {
+      const file = p.slice("/api/uploads/".length);
+      if (!/^[a-zA-Z0-9_-]+\.(glb|gltf)$/.test(file)) {
+        return sendJson(res, 400, { error: "Недопустимое имя файла" });
+      }
+      const fullPath = path.join(UPLOADS_DIR, file);
+      if (!fs.existsSync(fullPath)) return sendJson(res, 404, { error: "Файл не найден" });
+      const contentType = file.endsWith(".glb") ? "model/gltf-binary" : "model/gltf+json";
+      res.writeHead(200, {
+        "Content-Type": contentType,
+        "Cache-Control": "public, max-age=86400",
+        "Access-Control-Allow-Origin": "*",
+      });
+      fs.createReadStream(fullPath).pipe(res);
+      return;
     }
 
     if (req.method === "POST" && p.startsWith("/api/public/projects/") && p.endsWith("/leads")) {
@@ -1030,6 +1055,21 @@ const server = http.createServer(async (req, res) => {
         client.release();
       }
       return sendJson(res, 200, await getFullAdminState(user));
+    }
+
+    if (req.method === "POST" && p === "/api/uploads/model") {
+      if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может загружать 3D-модели" });
+      const b = await readBody(req);
+      const rawName = String(b.filename || "model.glb").toLowerCase();
+      const ext = rawName.endsWith(".gltf") ? ".gltf" : rawName.endsWith(".glb") ? ".glb" : "";
+      if (!ext) return sendJson(res, 400, { error: "Поддерживаются только файлы .glb и .gltf" });
+      const base64 = String(b.data_base64 || "").replace(/^data:[^;]+;base64,/, "");
+      if (!base64) return sendJson(res, 400, { error: "Пустой файл" });
+      const buf = Buffer.from(base64, "base64");
+      if (buf.length > 14 * 1024 * 1024) return sendJson(res, 400, { error: "Максимальный размер 3D-модели — 14 МБ" });
+      const safeName = `m-${crypto.randomUUID().slice(0, 10)}${ext}`;
+      fs.writeFileSync(path.join(UPLOADS_DIR, safeName), buf);
+      return sendJson(res, 201, { url: `/api/uploads/${safeName}` });
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/deals/")) {

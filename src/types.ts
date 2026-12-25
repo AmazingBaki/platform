@@ -11,6 +11,30 @@ export interface AuthUser {
   created_at?: string;
 }
 
+export type FacadeStyle3D = "travertine" | "graphite" | "minimal_white" | "brick";
+
+export interface Scene3DConfig {
+  facade_style: FacadeStyle3D;
+  building_width: number;
+  building_depth: number;
+  floor_height: number;
+  block_spacing: number;
+  rotation_deg: number;
+  show_trees: boolean;
+  glb_url?: string;
+}
+
+export const DEFAULT_SCENE_3D: Scene3DConfig = {
+  facade_style: "travertine",
+  building_width: 10.6,
+  building_depth: 6.8,
+  floor_height: 1.65,
+  block_spacing: 14.2,
+  rotation_deg: 0,
+  show_trees: true,
+  glb_url: "",
+};
+
 export interface SiteContent {
   hero_title: string;
   hero_lead: string;
@@ -41,6 +65,7 @@ export interface SiteContent {
   price_legal: number;
   full_pay_discount_pct: number;
   mortgage_rate_pct: number;
+  scene3d?: Partial<Scene3DConfig>;
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
@@ -77,6 +102,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
 
 export function getSiteContent(project?: Project | null): SiteContent {
   return { ...DEFAULT_SITE_CONTENT, ...(project?.site_content || {}) };
+}
+
+export function getScene3DConfig(project?: Project | null): Scene3DConfig {
+  return { ...DEFAULT_SCENE_3D, ...(project?.site_content?.scene3d || {}) };
 }
 
 export interface Project {
