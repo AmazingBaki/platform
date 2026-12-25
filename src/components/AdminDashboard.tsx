@@ -5,12 +5,25 @@ import { DEAL_STAGES, formatMoney, STATUS_META, type AppState } from "../types";
 interface Props {
   state: AppState;
   activeProjectId: string;
-  onSelectProject: (id: string) => void;
+  onSelectProject: (id: string, initialTab?: "chess" | "editor" | "crm" | "content" | "overview") => void;
   onNavigate: (tab: string) => void;
 }
 
 export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSelectProject, onNavigate }) => {
-  const [showGuide, setShowGuide] = useState(true);
+  const [showGuide, setShowGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("planflow_hide_guide") !== "1";
+    } catch {
+      return true;
+    }
+  });
+
+  function hideGuide() {
+    setShowGuide(false);
+    try {
+      localStorage.setItem("planflow_hide_guide", "1");
+    } catch {}
+  }
   const activeProj = state.projects.find((p) => p.id === activeProjectId) || state.projects[0];
   const scopedUnits = activeProj ? state.units.filter((u) => u.project_id === activeProj.id) : state.units;
   const scopedDeals = activeProj ? state.deals.filter((d) => d.project_id === activeProj.id) : state.deals;
@@ -75,19 +88,19 @@ export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSele
         <div className="panel" style={{ marginBottom: 18 }}>
           <div className="panel-head">
             <span className="panel-title">С чего начать — 3 простых шага</span>
-            <button type="button" className="mini-btn" onClick={() => setShowGuide(false)}>Скрыть подсказку</button>
+            <button type="button" className="mini-btn" onClick={hideGuide}>Скрыть подсказку</button>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-            <button type="button" className="mini-btn" style={{ textAlign: "left", padding: "12px 14px", height: "auto", display: "block" }} onClick={() => onNavigate("projects")}>
-              <strong style={{ display: "block", marginBottom: 4 }}>1. Создайте объект (ЖК)</strong>
+          <div className="guide-steps-grid">
+            <button type="button" className="mini-btn guide-step-card" onClick={() => onNavigate("projects")}>
+              <strong>1. Создайте объект (ЖК)</strong>
               <span className="muted small">Укажите название, адрес и срок сдачи дома</span>
             </button>
-            <button type="button" className="mini-btn" style={{ textAlign: "left", padding: "12px 14px", height: "auto", display: "block" }} onClick={() => onNavigate("chess")}>
-              <strong style={{ display: "block", marginBottom: 4 }}>2. Добавьте квартиры</strong>
+            <button type="button" className="mini-btn guide-step-card" onClick={() => onNavigate("chess")}>
+              <strong>2. Добавьте квартиры</strong>
               <span className="muted small">Создайте этажи списком за 1 клик и укажите цены</span>
             </button>
-            <button type="button" className="mini-btn" style={{ textAlign: "left", padding: "12px 14px", height: "auto", display: "block" }} onClick={() => onNavigate("content")}>
-              <strong style={{ display: "block", marginBottom: 4 }}>3. Настройте тексты и сайт</strong>
+            <button type="button" className="mini-btn guide-step-card" onClick={() => onNavigate("content")}>
+              <strong>3. Настройте тексты и сайт</strong>
               <span className="muted small">Поменяйте заголовки, телефон и прайс сметы</span>
             </button>
           </div>
@@ -112,9 +125,9 @@ export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSele
           <small>{availUnits.length} квартир в продаже</small>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Конверсия CRM</span><TrendingUp size={16} color="#9CA3AF" /></div>
+          <div className="kpi-top"><span>Успешных сделок</span><TrendingUp size={16} color="#9CA3AF" /></div>
           <strong className="mono">{conv}%</strong>
-          <small>{scopedDeals.length} лидов по объекту</small>
+          <small>{scopedDeals.length} заявок по объекту</small>
         </div>
       </div>
 
@@ -152,7 +165,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSele
         </div>
 
         <div className="panel dash-card ring-card">
-          <div className="panel-head"><span className="panel-title">Реализация фонда</span></div>
+          <div className="panel-head"><span className="panel-title">Продано и в брони</span></div>
           <div className="ring-wrap">
             <svg viewBox="0 0 110 110" width="134" height="134">
               <circle cx="55" cy="55" r="44" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="11" />
@@ -200,7 +213,7 @@ export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSele
         <div className="panel dash-card">
           <div className="panel-head">
             <span className="panel-title">Воронка конверсии по этапам</span>
-            <span className="mono small muted">Темп реализации: {occupiedPct}%</span>
+            <span className="mono small muted">Занято: {occupiedPct}%</span>
           </div>
           <div className="funnel-bars">
             {DEAL_STAGES.map((st) => {
@@ -297,15 +310,14 @@ export const AdminDashboard: React.FC<Props> = ({ state, activeProjectId, onSele
                     </div>
                   </div>
                   <div className="proj-mini-btns">
-                    <a href={`/?embed=${p.slug}`} target="_blank" rel="noopener noreferrer" className="mini-btn" title="Открыть виджет">
+                    <a href={`/?embed=${p.slug}`} target="_blank" rel="noopener noreferrer" className="mini-btn" title="Открыть на сайте">
                       <ExternalLink size={13} />
                     </a>
                     <button
                       type="button"
                       className="mini-btn"
                       onClick={() => {
-                        onSelectProject(p.id);
-                        onNavigate(state.user.role === "admin" ? "editor" : "chess");
+                        onSelectProject(p.id, state.user.role === "admin" ? "editor" : "chess");
                       }}
                     >
                       Открыть <ArrowUpRight size={13} />

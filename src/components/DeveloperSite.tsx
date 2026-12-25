@@ -7,12 +7,6 @@ import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 import { CompareDrawer } from "./CompareDrawer";
 import { LocationMap } from "./LocationMap";
 
-const ARCH_GALLERY = [
-  { id: "interior", label: "Интерьер", src: "/interior.jpg", caption: "Панорамная гостиная с тёплым травертином и потолками 3.10 м" },
-  { id: "facade", label: "Фасад", src: "/facade.jpg", caption: "Шестиэтажный клубный фасад из натурального травертина и бронзы" },
-  { id: "plan3d", label: "3D-планировка", src: "/unit-3d.jpg", caption: "Функциональное зонирование без лишних коридоров и тёмных углов" },
-];
-
 interface Props {
   data: PublicProjectState;
   projects?: PublicProjectSummary[];
@@ -30,10 +24,14 @@ export const DeveloperSite: React.FC<Props> = ({
 }) => {
   const { project, units } = data;
   const cms = getSiteContent(project);
+  const heroFacadeUrl = data.artboards.find((a) => a.kind === "masterplan")?.image_url || "/facade.jpg";
+  const archGallery = [
+    { id: "interior", label: "Интерьер", src: "/interior.jpg", caption: "Панорамная гостиная с тёплым травертином и потолками 3.10 м" },
+    { id: "facade", label: "Фасад", src: heroFacadeUrl, caption: "Клубный фасад из натурального травертина и бронзы" },
+    { id: "plan3d", label: "3D-планировка", src: "/unit-3d.jpg", caption: "Функциональное зонирование без лишних коридоров и тёмных углов" },
+  ];
   const freeUnits = units.filter((u) => u.status === "available");
   const minPrice = freeUnits.length ? Math.min(...freeUnits.map((u) => u.price)) : 65000;
-  const minArea = units.length ? Math.min(...units.map((u) => u.area)) : 48;
-  const maxArea = units.length ? Math.max(...units.map((u) => u.area)) : 103;
 
   // Unified selector view mode: Facade vs Table
   const [selectorView, setSelectorView] = useState<"facade" | "table">("facade");
@@ -62,13 +60,22 @@ export const DeveloperSite: React.FC<Props> = ({
   const [galleryIdx, setGalleryIdx] = useState<number>(0);
 
   // Favorites / Compare Shortlist with URL sharing (?shortlist=...) (F2)
+  const shortlistKey = `planflow_shortlist_${project.id}`;
+  const validUnitIds = new Set(units.map((u) => u.id));
   const [shortlistIds, setShortlistIds] = useState<string[]>(() => {
     const params = new URLSearchParams(window.location.search);
     const fromUrl = params.get("shortlist");
-    if (fromUrl) return fromUrl.split(",").filter(Boolean).slice(0, 3);
+    if (fromUrl) {
+      return fromUrl
+        .split(",")
+        .filter((id) => Boolean(id) && validUnitIds.has(id))
+        .slice(0, 3);
+    }
     try {
-      const saved = JSON.parse(localStorage.getItem("planflow_shortlist") || "[]");
-      return Array.isArray(saved) ? saved.slice(0, 3) : [];
+      const saved = JSON.parse(localStorage.getItem(shortlistKey) || "[]");
+      return Array.isArray(saved)
+        ? saved.filter((id): id is string => typeof id === "string" && validUnitIds.has(id)).slice(0, 3)
+        : [];
     } catch {
       return [];
     }
@@ -80,10 +87,17 @@ export const DeveloperSite: React.FC<Props> = ({
   }, [project.name]);
 
   useEffect(() => {
+    setShortlistIds((prev) => {
+      const filtered = prev.filter((id) => validUnitIds.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [project.id, units]);
+
+  useEffect(() => {
     try {
-      localStorage.setItem("planflow_shortlist", JSON.stringify(shortlistIds));
+      localStorage.setItem(shortlistKey, JSON.stringify(shortlistIds));
     } catch {}
-  }, [shortlistIds]);
+  }, [shortlistKey, shortlistIds]);
 
   function toggleShortlist(unitId: string) {
     if (shortlistIds.includes(unitId)) {
@@ -214,7 +228,7 @@ export const DeveloperSite: React.FC<Props> = ({
           </div>
 
           <div className="dev-hero-media">
-            <img src="/facade.jpg" alt={project.name} />
+            <img src={heroFacadeUrl} alt={project.name} />
           </div>
         </div>
       </section>
@@ -263,7 +277,7 @@ export const DeveloperSite: React.FC<Props> = ({
                 <option value={145000}>До $145 000</option>
               </select>
 
-              {selectorView === "table" && buildings.length > 1 && (
+              {buildings.length > 1 && (
                 <select
                   className="selector-sort-pill"
                   aria-label="Корпус"
@@ -341,82 +355,103 @@ export const DeveloperSite: React.FC<Props> = ({
                 onToggleShortlist={toggleShortlist}
                 externalFilterRooms={catRooms}
                 externalFilterMaxPrice={catMaxPrice}
+                externalFilterBuilding={catBuilding}
                 hideFacadeTopBar
               />
             </div>
           ) : (
             <div className="stage-enter">
-              <div className="dev-table-wrap">
-            <table className="dev-catalog-table">
-              <thead>
-                <tr>
-                  <th>Квартира</th>
-                  <th>Корпус</th>
-                  <th>Этаж</th>
-                  <th>Комнат</th>
-                  <th>Площадь</th>
-                  <th>Цена за м²</th>
-                  <th>Стоимость</th>
-                  <th>Действия</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalogUnits.map((u) => {
-                  const isSaved = shortlistIds.includes(u.id);
-                  return (
-                    <tr key={u.id}>
-                      <td>
-                        <div className="dct-unit-cell">
-                          <strong className="mono">Кв. {u.code}</strong>
-                          <span className="dct-status" style={{ color: STATUS_META[u.status].color }}>
-                            {STATUS_META[u.status].label}
-                          </span>
-                        </div>
-                      </td>
-                      <td>{u.building}</td>
-                      <td className="mono">{u.floor} эт.</td>
-                      <td className="mono">{u.rooms}К</td>
-                      <td className="mono">{u.area} м²</td>
-                      <td className="mono">{formatMoney(u.price_per_m2)}</td>
-                      <td className="mono dct-price">{formatMoney(u.price)}</td>
-                      <td>
-                        <div className="dct-actions">
-                          <button
-                            type="button"
-                            className={`lac-heart-btn ${isSaved ? "active" : ""}`}
-                            onClick={() => toggleShortlist(u.id)}
-                            title={isSaved ? "Убрать из сравнения" : "Добавить в сравнение"}
-                            aria-label={isSaved ? "Убрать из сравнения" : "Добавить в сравнение"}
-                          >
-                            <Heart size={14} fill={isSaved ? "currentColor" : "none"} />
-                          </button>
-                          <button
-                            type="button"
-                            className="dct-est-btn"
-                            onClick={() => openEstimateFor(u)}
-                          >
-                            Смета <ArrowUpRight size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-              {filteredCatalog.length > visibleCount && (
-                <div className="lux-show-more-wrap">
+              {filteredCatalog.length === 0 ? (
+                <div className="dev-table-empty">
+                  <p>По выбранным фильтрам свободных квартир нет</p>
                   <button
                     type="button"
-                    className="est-pdf-btn"
-                    style={{ maxWidth: 280 }}
-                    onClick={() => setVisibleCount((n) => n + 10)}
+                    className="lux-btn-glass"
+                    onClick={() => {
+                      setCatRooms(0);
+                      setCatMaxPrice(0);
+                      setCatBuilding("all");
+                      setVisibleCount(10);
+                    }}
                   >
-                    Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+                    Сбросить фильтры
                   </button>
                 </div>
+              ) : (
+                <>
+                  <div className="dev-table-wrap">
+                    <table className="dev-catalog-table">
+                      <thead>
+                        <tr>
+                          <th>Квартира</th>
+                          <th>Корпус</th>
+                          <th>Этаж</th>
+                          <th>Комнат</th>
+                          <th>Площадь</th>
+                          <th>Цена за м²</th>
+                          <th>Стоимость</th>
+                          <th>Действия</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {catalogUnits.map((u) => {
+                          const isSaved = shortlistIds.includes(u.id);
+                          return (
+                            <tr key={u.id}>
+                              <td>
+                                <div className="dct-unit-cell">
+                                  <strong className="mono">Кв. {u.code}</strong>
+                                  <span className="dct-status" style={{ color: STATUS_META[u.status].color }}>
+                                    {STATUS_META[u.status].label}
+                                  </span>
+                                </div>
+                              </td>
+                              <td>{u.building}</td>
+                              <td className="mono">{u.floor} эт.</td>
+                              <td className="mono">{u.rooms}К</td>
+                              <td className="mono">{u.area} м²</td>
+                              <td className="mono">{formatMoney(u.price_per_m2)}</td>
+                              <td className="mono dct-price">{formatMoney(u.price)}</td>
+                              <td>
+                                <div className="dct-actions">
+                                  <button
+                                    type="button"
+                                    className={`lac-heart-btn ${isSaved ? "active" : ""}`}
+                                    onClick={() => toggleShortlist(u.id)}
+                                    title={isSaved ? "Убрать из сравнения" : "Добавить в сравнение"}
+                                    aria-label={isSaved ? "Убрать из сравнения" : "Добавить в сравнение"}
+                                  >
+                                    <Heart size={14} fill={isSaved ? "currentColor" : "none"} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="dct-est-btn"
+                                    onClick={() => openEstimateFor(u)}
+                                  >
+                                    Смета <ArrowUpRight size={13} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {filteredCatalog.length > visibleCount && (
+                    <div className="lux-show-more-wrap">
+                      <button
+                        type="button"
+                        className="est-pdf-btn"
+                        style={{ maxWidth: 280 }}
+                        onClick={() => setVisibleCount((n) => n + 10)}
+                      >
+                        Показать ещё ({filteredCatalog.length - visibleCount} кв.)
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -488,10 +523,10 @@ export const DeveloperSite: React.FC<Props> = ({
         <div className="site-wrap">
           <div className="lux-editorial-grid">
             <div className="lux-ed-photo">
-              <img src={ARCH_GALLERY[galleryIdx].src} alt={ARCH_GALLERY[galleryIdx].caption} />
+              <img src={archGallery[galleryIdx].src} alt={archGallery[galleryIdx].caption} />
               <div className="lux-gallery-bar">
                 <div className="lux-gallery-tabs">
-                  {ARCH_GALLERY.map((item, idx) => (
+                  {archGallery.map((item, idx) => (
                     <button
                       key={item.id}
                       type="button"
@@ -502,7 +537,7 @@ export const DeveloperSite: React.FC<Props> = ({
                     </button>
                   ))}
                 </div>
-                <p>{ARCH_GALLERY[galleryIdx].caption}</p>
+                <p>{archGallery[galleryIdx].caption}</p>
               </div>
             </div>
             <div className="lux-ed-copy">
@@ -555,10 +590,6 @@ export const DeveloperSite: React.FC<Props> = ({
             <p className="muted" style={{ maxWidth: 380, marginTop: 12 }}>
               {cms.office_desc}
             </p>
-            <div className="lux-contacts">
-              <span><MapPin size={15} /> {project.address}, Бишкек</span>
-              <span className="mono"><Phone size={15} /> {cms.office_phone}</span>
-            </div>
           </div>
 
           <div className="dev-office-box">

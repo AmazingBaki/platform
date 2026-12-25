@@ -11,8 +11,8 @@ interface Props {
 }
 
 export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, notify }) => {
-  const projDeals = state.deals.filter((d) => d.project_id === projectId);
-  const projUnits = state.units.filter((u) => u.project_id === projectId);
+  const projDeals = projectId ? state.deals.filter((d) => d.project_id === projectId) : state.deals;
+  const projUnits = projectId ? state.units.filter((u) => u.project_id === projectId) : state.units;
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -97,9 +97,10 @@ export const CrmKanban: React.FC<Props> = ({ state, projectId, onStateChange, no
     e.preventDefault();
     if (!clientName.trim()) return;
     const unit = unitId ? unitMap.get(unitId) : null;
+    const targetProjectId = unit ? unit.project_id : projectId || state.projects[0]?.id || "";
     try {
       const res = await api.createDeal({
-        project_id: projectId,
+        project_id: targetProjectId,
         client_name: clientName.trim(),
         phone: phone.trim(),
         unit_id: unitId || null,

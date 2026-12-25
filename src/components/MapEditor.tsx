@@ -21,7 +21,6 @@ interface Props {
   state: AppState;
   projectId: string;
   onStateChange: (next: AppState) => void;
-  onOpenProjects?: () => void;
   notify: (msg: string) => void;
 }
 
@@ -80,11 +79,7 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
   }, [artboardId]);
 
   useEffect(() => {
-    if (debounceRef.current !== null) {
-      window.clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    pendingPatchRef.current = null;
+    flushDraftPatch();
     if (selected) {
       setDraft({
         label: selected.label || "",
@@ -97,7 +92,7 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
 
   useEffect(() => {
     return () => {
-      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+      flushDraftPatch();
     };
   }, []);
 
@@ -480,7 +475,7 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
             )}
           </div>
 
-          <div className="canvas-stage" style={{ minHeight: 460 }}>
+          <div className="canvas-stage">
             {artboard && (
               <div className="canvas-frame" style={{ aspectRatio: `${artboard.width} / ${artboard.height}` }}>
                 <img src={artboard.image_url} alt={artboard.name} className="canvas-img" draggable={false} />
@@ -667,7 +662,7 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                       style={{ background: STATUS_META[unitMap.get(selected.unit_id)!.status].color }}
                     />
                     <strong>{STATUS_META[unitMap.get(selected.unit_id)!.status].label}</strong>
-                    <span className="muted" style={{ marginLeft: "auto", fontSize: 11 }}>авто из Шахматки</span>
+                    <span className="muted" style={{ marginLeft: "auto", fontSize: 11 }}>из раздела «Квартиры»</span>
                   </div>
                 ) : (
                   <p className="muted small" style={{ margin: 0 }}>

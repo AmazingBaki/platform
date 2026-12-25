@@ -45,6 +45,8 @@ export const App: React.FC = () => {
 
   const [viewMode, setViewMode] = useState<"site" | "admin">(startInAdmin ? "admin" : "site");
   const [publicProjects, setPublicProjects] = useState<PublicProjectSummary[]>([]);
+  const [publicProjectsLoading, setPublicProjectsLoading] = useState<boolean>(!embedSlug && !startInAdmin);
+  const [publicProjectsErr, setPublicProjectsErr] = useState<string | null>(null);
   const [publicSlug, setPublicSlug] = useState<string | null>(() => parseProjectSlugFromLocation());
   const [publicData, setPublicData] = useState<PublicProjectState | null>(null);
   const [publicErr, setPublicErr] = useState<string | null>(null);
@@ -116,10 +118,23 @@ export const App: React.FC = () => {
   // Load public projects portfolio list
   useEffect(() => {
     if (embedSlug || viewMode !== "site") return;
+    let cancelled = false;
+    setPublicProjectsLoading((prev) => (publicProjects.length === 0 ? true : prev));
+    setPublicProjectsErr(null);
     api
       .listPublicProjects()
-      .then((res) => setPublicProjects(res.projects))
-      .catch(() => {});
+      .then((res) => {
+        if (!cancelled) setPublicProjects(res.projects);
+      })
+      .catch((e) => {
+        if (!cancelled) setPublicProjectsErr(e instanceof Error ? e.message : "Ошибка загрузки");
+      })
+      .finally(() => {
+        if (!cancelled) setPublicProjectsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [embedSlug, viewMode, publicData?.project.id]);
 
   // Load public site / embed project
@@ -131,11 +146,19 @@ export const App: React.FC = () => {
       setPublicErr(null);
       return;
     }
+    let cancelled = false;
     setPublicErr(null);
     api
       .getPublicProject(slug)
-      .then(setPublicData)
-      .catch((e) => setPublicErr(e.message || "Объект не найден"));
+      .then((res) => {
+        if (!cancelled) setPublicData(res);
+      })
+      .catch((e) => {
+        if (!cancelled) setPublicErr(e.message || "Объект не найден");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [embedSlug, viewMode, publicSlug]);
 
   // Check CRM session on mount and refresh CRM state when entering admin
@@ -168,67 +191,7 @@ export const App: React.FC = () => {
     return (
       <>
         <PublicViewer data={publicData} onDataChange={setPublicData} notify={notify} />
-        {cmdOpen && state && (
-        <div className="o2-modal-bg" onClick={() => setCmdOpen(false)}>
-          <div className="cmdk-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="cmdk-input-wrap">
-              <Search size={16} />
-              <input
-                autoFocus
-                value={cmdQuery}
-                onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Поиск квартиры (A-501), клиента или раздела..."
-              />
-            </div>
-            <div className="cmdk-list">
-              {state.units
-                .filter((u) => !cmdQuery || u.code.toLowerCase().includes(cmdQuery.toLowerCase()))
-                .slice(0, 5)
-                .map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    className="cmdk-row"
-                    onClick={() => {
-                      openProjectWorkspace(u.project_id, "chess");
-                      setCmdOpen(false);
-                    }}
-                  >
-                    <span className="mono">Кв. {u.code}</span>
-                    <span>{u.floor} эт. · {u.rooms}К · {u.area} м²</span>
-                    <strong className="mono">${u.price.toLocaleString("ru-RU")}</strong>
-                  </button>
-                ))}
-              {state.deals
-                .filter(
-                  (d) =>
-                    !cmdQuery ||
-                    d.client_name.toLowerCase().includes(cmdQuery.toLowerCase()) ||
-                    d.phone.includes(cmdQuery)
-                )
-                .slice(0, 4)
-                .map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    className="cmdk-row"
-                    onClick={() => {
-                      setActiveProjectId(d.project_id);
-                      setPage("crm");
-                      setCmdOpen(false);
-                    }}
-                  >
-                    <span>Сделка: {d.client_name}</span>
-                    <span className="mono">{d.phone}</span>
-                    <strong className="mono">${d.budget.toLocaleString("ru-RU")}</strong>
-                  </button>
-                ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {toast && <div className="toast-pill">{toast}</div>}
+        {toast && <div className="toast-pill">{toast}</div>}
       </>
     );
   }
@@ -238,7 +201,12 @@ export const App: React.FC = () => {
     if (!publicSlug) {
       return (
         <>
-          <DeveloperHome projects={publicProjects} onOpenProject={openPublicProject} />
+          <DeveloperHome
+            projects={publicProjects}
+            loading={publicProjectsLoading}
+            error={publicProjectsErr}
+            onOpenProject={openPublicProject}
+          />
           {toast && <div className="toast-pill">{toast}</div>}
         </>
       );
@@ -254,67 +222,7 @@ export const App: React.FC = () => {
           onDataChange={setPublicData}
           notify={notify}
         />
-        {cmdOpen && state && (
-        <div className="o2-modal-bg" onClick={() => setCmdOpen(false)}>
-          <div className="cmdk-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="cmdk-input-wrap">
-              <Search size={16} />
-              <input
-                autoFocus
-                value={cmdQuery}
-                onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Поиск квартиры (A-501), клиента или раздела..."
-              />
-            </div>
-            <div className="cmdk-list">
-              {state.units
-                .filter((u) => !cmdQuery || u.code.toLowerCase().includes(cmdQuery.toLowerCase()))
-                .slice(0, 5)
-                .map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    className="cmdk-row"
-                    onClick={() => {
-                      openProjectWorkspace(u.project_id, "chess");
-                      setCmdOpen(false);
-                    }}
-                  >
-                    <span className="mono">Кв. {u.code}</span>
-                    <span>{u.floor} эт. · {u.rooms}К · {u.area} м²</span>
-                    <strong className="mono">${u.price.toLocaleString("ru-RU")}</strong>
-                  </button>
-                ))}
-              {state.deals
-                .filter(
-                  (d) =>
-                    !cmdQuery ||
-                    d.client_name.toLowerCase().includes(cmdQuery.toLowerCase()) ||
-                    d.phone.includes(cmdQuery)
-                )
-                .slice(0, 4)
-                .map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    className="cmdk-row"
-                    onClick={() => {
-                      setActiveProjectId(d.project_id);
-                      setPage("crm");
-                      setCmdOpen(false);
-                    }}
-                  >
-                    <span>Сделка: {d.client_name}</span>
-                    <span className="mono">{d.phone}</span>
-                    <strong className="mono">${d.budget.toLocaleString("ru-RU")}</strong>
-                  </button>
-                ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {toast && <div className="toast-pill">{toast}</div>}
+        {toast && <div className="toast-pill">{toast}</div>}
       </>
     );
   }
@@ -497,7 +405,7 @@ export const App: React.FC = () => {
           <AdminDashboard
             state={state}
             activeProjectId={currentProjectId}
-            onSelectProject={(id) => openProjectWorkspace(id, "chess")}
+            onSelectProject={(id, tab) => openProjectWorkspace(id, tab || "chess")}
             onNavigate={(p) => {
               if (p === "projects") {
                 setOpenedProjectId(null);
@@ -602,7 +510,6 @@ export const App: React.FC = () => {
                 state={state}
                 projectId={openedProject.id}
                 onStateChange={setState}
-                onOpenProjects={() => setOpenedProjectId(null)}
                 notify={notify}
               />
             )}
@@ -626,7 +533,7 @@ export const App: React.FC = () => {
               <AdminDashboard
                 state={state}
                 activeProjectId={openedProject.id}
-                onSelectProject={(id) => openProjectWorkspace(id, "chess")}
+                onSelectProject={(id, tab) => openProjectWorkspace(id, tab || "chess")}
                 onNavigate={(p) => {
                   if (p === "chess" || p === "editor" || p === "content" || p === "crm") {
                     setProjectTab(p as ProjectTab);
@@ -643,7 +550,7 @@ export const App: React.FC = () => {
         {page === "crm" && (
           <CrmKanban
             state={state}
-            projectId={currentProjectId}
+            projectId=""
             onStateChange={setState}
             notify={notify}
           />

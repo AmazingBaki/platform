@@ -138,10 +138,6 @@ export const SiteContentEditor: React.FC<Props> = ({ state, projectId, onStateCh
               <td><input id="cms-sel-d" value={content.selector_desc} onChange={(e) => setField("selector_desc", e.target.value)} /></td>
             </tr>
             <tr>
-              <th><label htmlFor="cms-cat-t">Заголовок каталога квартир</label></th>
-              <td><input id="cms-cat-t" value={content.catalog_title} onChange={(e) => setField("catalog_title", e.target.value)} /></td>
-            </tr>
-            <tr>
               <th><label htmlFor="cms-calc-t">Заголовок калькулятора сметы</label></th>
               <td><input id="cms-calc-t" value={content.calc_title} onChange={(e) => setField("calc_title", e.target.value)} /></td>
             </tr>
@@ -231,43 +227,43 @@ export const SiteContentEditor: React.FC<Props> = ({ state, projectId, onStateCh
           <tbody>
             <tr>
               <th>Курс 1 USD в сомах (KGS)</th>
-              <td><input type="number" step="0.1" value={content.kgs_rate} onChange={(e) => setField("kgs_rate", Number(e.target.value))} /></td>
+              <td><input type="number" min={1} step="0.1" value={content.kgs_rate} onChange={(e) => setField("kgs_rate", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Отделка White Box ($ / м²)</th>
-              <td><input type="number" value={content.rate_whitebox} onChange={(e) => setField("rate_whitebox", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.rate_whitebox} onChange={(e) => setField("rate_whitebox", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Дизайнерский «Под ключ» ($ / м²)</th>
-              <td><input type="number" value={content.rate_turnkey} onChange={(e) => setField("rate_turnkey", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.rate_turnkey} onChange={(e) => setField("rate_turnkey", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Премиум + мебель ($ / м²)</th>
-              <td><input type="number" value={content.rate_premium} onChange={(e) => setField("rate_premium", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.rate_premium} onChange={(e) => setField("rate_premium", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Подземный паркинг ($)</th>
-              <td><input type="number" value={content.price_parking} onChange={(e) => setField("price_parking", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.price_parking} onChange={(e) => setField("price_parking", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Кладовая 4.5 м² ($)</th>
-              <td><input type="number" value={content.price_storage} onChange={(e) => setField("price_storage", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.price_storage} onChange={(e) => setField("price_storage", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Система «Умный дом» ($)</th>
-              <td><input type="number" value={content.price_smarthome} onChange={(e) => setField("price_smarthome", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.price_smarthome} onChange={(e) => setField("price_smarthome", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Оформление ДДУ и Госрегистр ($)</th>
-              <td><input type="number" value={content.price_legal} onChange={(e) => setField("price_legal", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} value={content.price_legal} onChange={(e) => setField("price_legal", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Скидка при 100% оплате (%)</th>
-              <td><input type="number" step="0.5" value={content.full_pay_discount_pct} onChange={(e) => setField("full_pay_discount_pct", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} step="0.5" value={content.full_pay_discount_pct} onChange={(e) => setField("full_pay_discount_pct", Number(e.target.value))} /></td>
             </tr>
             <tr>
               <th>Ставка ипотеки (% годовых)</th>
-              <td><input type="number" step="0.5" value={content.mortgage_rate_pct} onChange={(e) => setField("mortgage_rate_pct", Number(e.target.value))} /></td>
+              <td><input type="number" min={0} step="0.5" value={content.mortgage_rate_pct} onChange={(e) => setField("mortgage_rate_pct", Number(e.target.value))} /></td>
             </tr>
           </tbody>
         </table>

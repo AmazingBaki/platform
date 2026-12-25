@@ -1496,12 +1496,12 @@ select option {
 
 .site-widget-shell .o2-facade-screen {
   width: 100%;
-  height: 680px;
+  height: clamp(420px, 62vh, 560px);
 }
 
 .site-widget-shell .o2-floor-screen,
 .site-widget-shell .o2-unit-screen {
-  min-height: 680px;
+  min-height: 520px;
 }
 
 /* CATALOG FILTERS & TABLE */
@@ -1666,6 +1666,24 @@ select option {
   display: flex;
   justify-content: center;
   margin-top: 22px;
+}
+
+.dev-table-empty {
+  padding: 36px 24px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.dev-table-empty p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
 }
 
 /* ============================================================================
@@ -1951,6 +1969,12 @@ select option {
   background: transparent;
   accent-color: #f5f5f7;
   cursor: pointer;
+}
+
+.calc-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
 }
 
 .est-receipt {
@@ -2801,7 +2825,7 @@ select option {
 .saas-shell {
   display: grid;
   grid-template-columns: 210px 1fr;
-  grid-template-rows: 38px 1fr;
+  grid-template-rows: 46px 1fr;
   height: 100vh;
   background: var(--bg);
   color: var(--ink);
@@ -2809,11 +2833,11 @@ select option {
 
 .wp-admin-bar {
   grid-column: 1 / -1;
-  height: 38px;
+  height: 46px;
   background: var(--admin-bar);
   color: var(--ink);
   border-bottom: 1px solid var(--admin-border);
-  padding: 0 14px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2826,7 +2850,7 @@ select option {
 .wp-ab-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -3007,6 +3031,15 @@ select option {
   display: flex;
   flex-direction: column;
   background: var(--bg);
+}
+
+.proj-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 /* SHARED ADMIN PANELS & BUTTONS */
@@ -3191,6 +3224,7 @@ select option {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 11px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -3204,10 +3238,29 @@ select option {
 .stage-pill {
   padding: 3px 9px;
   border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border-2);
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.guide-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.guide-step-card {
+  text-align: left;
+  padding: 12px 14px;
+  height: auto;
+  display: block;
+}
+
+.guide-step-card strong {
+  display: block;
+  margin-bottom: 4px;
 }
 
 .proj-mini-list {
@@ -3499,6 +3552,7 @@ select option {
 
 .tool-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -3536,7 +3590,7 @@ select option {
 
 .canvas-stage {
   flex: 1;
-  min-height: 0;
+  min-height: clamp(260px, 48vh, 460px);
   padding: 20px;
   display: flex;
   align-items: center;
@@ -4632,6 +4686,12 @@ select option {
     padding: 16px;
   }
 
+  .saas-main,
+  .proj-workspace {
+    height: auto;
+    overflow: visible;
+  }
+
   .wp-form-table,
   .wp-form-table tbody,
   .wp-form-table tr,
@@ -4745,6 +4805,10 @@ select option {
   .crm-search input {
     width: 100%;
   }
+
+  .selector-sort-wrap > span {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4794,21 +4858,7 @@ select option {
 }
 
 
-/* CLEAN TOP ADMIN BAR ALIGNMENT & PROJECT SWITCHER */
-.saas-shell {
-  grid-template-rows: 46px 1fr !important;
-}
-.wp-admin-bar {
-  height: 46px !important;
-  padding: 0 16px !important;
-  gap: 12px;
-}
-.wp-ab-left,
-.wp-ab-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+/* CLEAN TOP ADMIN BAR PROJECT SWITCHER */
 .wp-ab-proj-wrap {
   display: inline-flex;
   align-items: center;
@@ -4825,19 +4875,19 @@ select option {
   white-space: nowrap;
 }
 .wp-ab-select {
-  height: 28px !important;
-  width: auto !important;
+  height: 28px;
+  width: auto;
   min-width: 140px;
   max-width: 220px;
-  padding: 0 8px !important;
-  margin: 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  color: #f5f5f7 !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  line-height: 28px !important;
-  box-shadow: none !important;
+  padding: 0 8px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: #f5f5f7;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 28px;
+  box-shadow: none;
   cursor: pointer;
 }
 .wp-ab-select option {
@@ -4845,8 +4895,6 @@ select option {
   color: #f5f5f7;
 }
 .wp-ab-crumb {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
   font-size: 13px;
   color: #9ca3af;
@@ -4886,11 +4934,6 @@ select option {
 }
 .wp-proj-name-btn:hover {
   text-decoration: underline;
-}
-.proj-workspace {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
 }
 .proj-workspace-head {
   padding: 18px 24px 0;
@@ -5035,6 +5078,16 @@ select option {
   font-weight: 600;
   color: #f5f5f7;
 }
+.hpc-link svg {
+  transition: transform 0.18s ease;
+}
+.home-proj-card:hover .hpc-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.home-proj-card:hover .hpc-link svg {
+  transform: translate(2px, -2px);
+}
 .lux-back-home-btn {
   display: inline-flex;
   align-items: center;
@@ -5098,7 +5151,7 @@ select option {
   justify-content: flex-end;
 }
 .est-drawer-panel {
-  width: min(680px, 100vw);
+  width: min(520px, 100vw);
   height: 100%;
   background: rgba(15, 17, 23, 0.94);
   backdrop-filter: blur(28px) saturate(160%);
@@ -5114,60 +5167,42 @@ select option {
   justify-content: space-between;
   align-items: flex-start;
   gap: 14px;
-  padding: 20px 24px 16px;
+  padding: 14px 18px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 .est-drawer-head h2 {
   margin: 2px 0 0;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 600;
   color: #f5f5f7;
 }
 .est-drawer-body {
   flex: 1;
   overflow-y: auto;
-  padding: 18px 24px 28px;
+  padding: 14px 18px 20px;
+}
+.est-drawer-body .est-left {
+  gap: 14px;
 }
 .est-drawer-body .est-tier-grid,
 .est-drawer-body .est-extras-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@media (max-width: 640px) {
-  .est-drawer-body .est-tier-grid,
-  .est-drawer-body .est-extras-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-
-/* COMPACT ERGONOMICS: FACADE WIDGET (FITS ONE SCREEN) + COMPACT ESTIMATE DRAWER */
-.site-widget-shell .o2-facade-screen {
-  height: clamp(420px, 62vh, 560px) !important;
-}
-.site-widget-shell .o2-floor-screen,
-.site-widget-shell .o2-unit-screen {
-  min-height: 520px !important;
-}
-.est-drawer-panel {
-  width: min(520px, 100vw) !important;
-}
-.est-drawer-head {
-  padding: 14px 18px 12px !important;
-}
-.est-drawer-head h2 {
-  font-size: 17px !important;
-}
-.est-drawer-body {
-  padding: 14px 18px 20px !important;
-}
-.est-drawer-body .est-left {
-  gap: 14px;
-}
 .est-drawer-body .est-tier-card {
   padding: 9px 11px;
 }
+.est-drawer-body .est-tier-card .etc-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
 .est-drawer-body .est-tier-card p {
-  display: none;
+  display: block;
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .est-drawer-body .est-extra-btn {
   padding: 8px 10px;
@@ -5181,6 +5216,12 @@ select option {
 }
 .est-drawer-body .est-total-box strong {
   font-size: 22px;
+}
+@media (max-width: 640px) {
+  .est-drawer-body .est-tier-grid,
+  .est-drawer-body .est-extras-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* COMPACT PILL SORT + ICON-ONLY VIEW SWITCHER */
@@ -5243,8 +5284,7 @@ select option {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #34d399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+  background: var(--emerald);
 }
 .selector-head-controls {
   display: inline-flex;
@@ -5257,11 +5297,11 @@ select option {
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: rgba(245, 245, 247, 0.56);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 .selector-sort-pill {
-  width: auto !important;
+  width: auto;
   flex: 0 0 auto;
   height: 38px;
   padding: 0 14px;
@@ -5273,13 +5313,16 @@ select option {
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  outline: none;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 .selector-sort-pill:hover,
 .selector-sort-pill:focus {
   border-color: rgba(255, 255, 255, 0.28);
   background: rgba(255, 255, 255, 0.08);
+}
+.selector-sort-pill:focus-visible {
+  outline: 2px solid rgba(245, 245, 247, 0.55);
+  outline-offset: 2px;
 }
 .selector-sort-pill option {
   background: #14161d;

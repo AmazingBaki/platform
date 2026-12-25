@@ -12,6 +12,7 @@ interface Props {
   onToggleShortlist?: (unitId: string) => void;
   externalFilterRooms?: number;
   externalFilterMaxPrice?: number;
+  externalFilterBuilding?: string;
   hideFacadeTopBar?: boolean;
 }
 
@@ -103,7 +104,7 @@ const IndividualUnitBlueprint: React.FC<{ unit: Unit }> = ({ unit }) => {
 
       {/* Dimension ticks */}
       <text x="340" y="416" textAnchor="middle" fill="#555550" fontSize="11" fontFamily="monospace">
-        ОБЩАЯ ПЛОЩАДЬ: {unit.area} м² · ВЫСОТА ПОТОЛКОВ: 3.10 м
+        Общая площадь: {unit.area} м² · Высота потолков: 3.10 м
       </text>
     </svg>
   );
@@ -117,6 +118,7 @@ export const PublicViewer: React.FC<Props> = ({
   onToggleShortlist,
   externalFilterRooms,
   externalFilterMaxPrice,
+  externalFilterBuilding,
   hideFacadeTopBar = false,
 }) => {
   const { project } = data;
@@ -137,6 +139,7 @@ export const PublicViewer: React.FC<Props> = ({
   const [localFilterMaxPrice, setFilterMaxPrice] = useState<number>(0);
   const filterRooms = externalFilterRooms !== undefined ? externalFilterRooms : localFilterRooms;
   const filterMaxPrice = externalFilterMaxPrice !== undefined ? externalFilterMaxPrice : localFilterMaxPrice;
+  const filterBuilding = externalFilterBuilding || "all";
   const [floorZoom, setFloorZoom] = useState<number>(1);
 
   const [clientName, setClientName] = useState("");
@@ -150,10 +153,11 @@ export const PublicViewer: React.FC<Props> = ({
   const hoveredUnit = hoveredUnitId ? unitMap.get(hoveredUnitId) || null : null;
   const selectedUnit = selectedUnitId ? unitMap.get(selectedUnitId) || null : null;
 
-  const hasActiveFilter = filterRooms > 0 || filterMaxPrice > 0;
+  const hasActiveFilter = filterRooms > 0 || filterMaxPrice > 0 || filterBuilding !== "all";
   function matchesFilter(u: Unit): boolean {
     if (filterRooms > 0 && u.rooms !== filterRooms) return false;
     if (filterMaxPrice > 0 && u.price > filterMaxPrice) return false;
+    if (filterBuilding !== "all" && u.building !== filterBuilding) return false;
     return true;
   }
 
@@ -178,7 +182,7 @@ export const PublicViewer: React.FC<Props> = ({
         notes: attachedEstimate
           ? attachedEstimate.notesText
           : `Заявка с планировки кв. ${selectedUnit.code} (${selectedUnit.floor} этаж)`,
-        reserve_unit: reserveNow,
+        reserve_unit: selectedUnit.status === "available" && reserveNow,
       });
       onDataChange(res);
       setShowBookingModal(false);
@@ -386,7 +390,7 @@ export const PublicViewer: React.FC<Props> = ({
               <svg viewBox={`0 0 ${activeFloor.width} ${activeFloor.height}`} preserveAspectRatio="none" className="o2-blueprint-svg">
                 {floorShapes.map((s) => {
                   const u = s.unit_id ? unitMap.get(s.unit_id) : null;
-                  if (!u) return null;
+                  if (!u || s.points.length === 0) return null;
                   const polyStr = s.points.map(([x, y]) => `${x},${y}`).join(" ");
                   const cx = s.points.reduce((a, p) => a + p[0], 0) / s.points.length;
                   const cy = s.points.reduce((a, p) => a + p[1], 0) / s.points.length;
@@ -404,6 +408,7 @@ export const PublicViewer: React.FC<Props> = ({
                       onClick={() => {
                         if (isSold) return;
                         setSelectedUnitId(u.id);
+                        setReserveNow(u.status === "available");
                         setUnitTab("3d");
                         setStep("unit");
                       }}
@@ -441,7 +446,7 @@ export const PublicViewer: React.FC<Props> = ({
                 <Sun size={14} />
                 <strong>{hoveredUnit ? `Окна: ${hoveredUnit.orientation || "Юг"}` : "Ориентация и вид"}</strong>
               </div>
-              <p>{hoveredUnit ? hoveredUnit.view_label || hoveredUnit.notes : "Наведите на квартиру, чтобы увидеть инсоляцию и вид из окон"}</p>
+              <p>{hoveredUnit ? hoveredUnit.view_label || hoveredUnit.notes : "Наведите на квартиру, чтобы увидеть солнечную сторону и вид из окон"}</p>
             </div>
             <div className="o2-metrics-stack">
               <div className="o2-metric-row"><span>Подъезд</span><strong>{hoveredUnit ? hoveredUnit.building : "—"}</strong></div>
@@ -478,13 +483,13 @@ export const PublicViewer: React.FC<Props> = ({
 
           <div className="o2-unit-tabs">
             <button type="button" className={`o2-utab ${unitTab === "3d" ? "active" : ""}`} onClick={() => setUnitTab("3d")}>
-              3D Рендер
+              3D-вид
             </button>
             <button type="button" className={`o2-utab ${unitTab === "cad" ? "active" : ""}`} onClick={() => setUnitTab("cad")}>
-              2D Планировка
+              План с размерами
             </button>
             <button type="button" className={`o2-utab ${unitTab === "rooms" ? "active" : ""}`} onClick={() => setUnitTab("rooms")}>
-              Экспликация комнат
+              Площади комнат
             </button>
             <button type="button" className={`o2-utab ${unitTab === "estimate" ? "active" : ""}`} onClick={() => setUnitTab("estimate")}>
               Смета и ремонт
@@ -508,12 +513,13 @@ export const PublicViewer: React.FC<Props> = ({
                   compact
                   onAttachToLead={(summary) => {
                     setAttachedEstimate(summary);
+                    setReserveNow(selectedUnit.status === "available");
                     setShowBookingModal(true);
                   }}
                 />
               ) : (
                 <div className="o2-explication">
-                  <h3>Экспликация помещений — Кв. {selectedUnit.code}</h3>
+                  <h3>Площади комнат — Кв. {selectedUnit.code}</h3>
                   <div className="o2-exp-grid">
                     {breakdown.map((r) => (
                       <div key={r.name} className="o2-exp-row">
@@ -594,7 +600,7 @@ export const PublicViewer: React.FC<Props> = ({
               className="o2-outline-cta"
               onClick={() => setUnitTab(unitTab === "estimate" ? "3d" : "estimate")}
             >
-              <Calculator size={15} /> {unitTab === "estimate" ? "Вернуться к 3D рендеру" : "Рассчитать смету и ремонт"}
+              <Calculator size={15} /> {unitTab === "estimate" ? "Вернуться к 3D-виду" : "Рассчитать смету и ремонт"}
             </button>
 
             <button
@@ -602,6 +608,7 @@ export const PublicViewer: React.FC<Props> = ({
               className="o2-gold-cta"
               onClick={() => {
                 setAttachedEstimate(null);
+                setReserveNow(selectedUnit.status === "available");
                 setShowBookingModal(true);
               }}
             >

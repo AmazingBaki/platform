@@ -45,7 +45,7 @@ export function EstimateCalculator({
   const KGS_RATE = cms.kgs_rate || 87.5;
   const FINISH_TIERS = [
     { id: "pso" as const, label: "Без ремонта (черновая)", rate: 0, desc: "Свободная планировка, стяжка пола, входная дверь" },
-    { id: "whitebox" as const, label: "Предчистовая (White Box)", rate: cms.rate_whitebox, desc: "Ровные стены под покраску, разводка электрики и воды" },
+    { id: "whitebox" as const, label: "Предчистовая отделка", rate: cms.rate_whitebox, desc: "Ровные стены под покраску, разводка электрики и воды" },
     { id: "turnkey" as const, label: "Ремонт «Под ключ»", rate: cms.rate_turnkey, desc: "Готовый ремонт: полы, двери, свет, плитка и сантехника" },
     { id: "premium" as const, label: "С мебелью и техникой", rate: cms.rate_premium, desc: "Дизайнерский ремонт + кухня, техника и мебель — заезжай и живи" },
   ];
@@ -55,8 +55,10 @@ export function EstimateCalculator({
     { id: "smarthome", label: "Умный дом", price: cms.price_smarthome },
     { id: "legal", label: "Оформление документов", price: cms.price_legal },
   ];
-  const discountRate = (cms.full_pay_discount_pct || 5) / 100;
-  const mortgageRate = (cms.mortgage_rate_pct || 14) / 100;
+  const discountPct = cms.full_pay_discount_pct ?? 5;
+  const mortgagePct = cms.mortgage_rate_pct ?? 14;
+  const discountRate = discountPct / 100;
+  const mortgageRate = mortgagePct / 100;
 
   const [currency, setCurrency] = useState<"USD" | "KGS">("USD");
   const [finishId, setFinishId] = useState<FinishId>("turnkey");
@@ -94,7 +96,7 @@ export function EstimateCalculator({
 
     let downPaymentUsd = totalUsd;
     let monthlyUsd = 0;
-    let paymentLabel = `100% оплата (скидка ${cms.full_pay_discount_pct}%)`;
+    let paymentLabel = discountPct > 0 ? `100% оплата (скидка ${discountPct}%)` : "100% оплата";
 
     if (paymentMode === "installment") {
       downPaymentUsd = Math.round((totalUsd * downPct) / 100);
@@ -105,14 +107,16 @@ export function EstimateCalculator({
       const loan = totalUsd - downPaymentUsd;
       const r = mortgageRate / 12;
       const n = mortgageYears * 12;
-      monthlyUsd = Math.round((loan * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
-      paymentLabel = `Ипотека ${cms.mortgage_rate_pct}% · взнос ${downPct}% · ${mortgageYears} лет`;
+      monthlyUsd = r === 0
+        ? Math.round(loan / n)
+        : Math.round((loan * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
+      paymentLabel = `Ипотека ${mortgagePct}% · взнос ${downPct}% · ${mortgageYears} лет`;
     }
 
     const extrasNames = chosenExtras.map((e) => e.label).join(", ") || "Без доп. опций";
     const notesText = [
       `Смета для кв. ${selectedUnit.code} (${selectedUnit.area} м², ${selectedUnit.floor} эт.):`,
-      `• Квартира: $${basePrice.toLocaleString("ru-RU")}${discount ? ` (−$${discount.toLocaleString("ru-RU")} скидка 5%)` : ""}`,
+      `• Квартира: $${basePrice.toLocaleString("ru-RU")}${discount ? ` (−$${discount.toLocaleString("ru-RU")} скидка ${discountPct}%)` : ""}`,
       `• Отделка (${finish.label}): $${finishCost.toLocaleString("ru-RU")}`,
       `• Опции (${extrasNames}): $${extrasCost.toLocaleString("ru-RU")}`,
       `• Итого под ключ: $${totalUsd.toLocaleString("ru-RU")}`,
@@ -132,7 +136,7 @@ export function EstimateCalculator({
       paymentLabel,
       notesText,
     };
-  }, [selectedUnit, finishId, extras, paymentMode, downPct, months, mortgageYears]);
+  }, [project, selectedUnit, finishId, extras, paymentMode, downPct, months, mortgageYears]);
 
   const handlePrintPdf = () => {
     const win = window.open("", "_blank", "width=840,height=920");
@@ -142,7 +146,7 @@ export function EstimateCalculator({
     const rowsHtml = [
       `<tr><td>Квартира № ${escapeHtml(selectedUnit.code)} (${escapeHtml(selectedUnit.rooms)}-комн., ${escapeHtml(selectedUnit.area)} м², ${escapeHtml(selectedUnit.floor)} этаж)</td><td style="text-align:right;font-family:monospace">${escapeHtml(fmt(calc.basePrice))}</td></tr>`,
       calc.discount > 0
-        ? `<tr><td>Скидка 5% при 100% оплате</td><td style="text-align:right;font-family:monospace;color:#1B5E43">−${escapeHtml(fmt(calc.discount))}</td></tr>`
+        ? `<tr><td>Скидка ${escapeHtml(discountPct)}% при 100% оплате</td><td style="text-align:right;font-family:monospace;color:#1B5E43">−${escapeHtml(fmt(calc.discount))}</td></tr>`
         : "",
       `<tr><td>Пакет отделки: ${escapeHtml(calc.finish.label)} (${escapeHtml(calc.finish.rate)} $/м² × ${escapeHtml(selectedUnit.area)} м²)</td><td style="text-align:right;font-family:monospace">${escapeHtml(fmt(calc.finishCost))}</td></tr>`,
       ...calc.chosenExtras.map(
@@ -259,7 +263,7 @@ export function EstimateCalculator({
               >
                 <div className="etc-top">
                   <strong>{tier.label}</strong>
-                  <span className="mono">{tier.rate === 0 ? "0 $" : `+${fmt(tier.rate)}/м²`}</span>
+                  <span className="mono">{tier.rate === 0 ? "Включено" : `+${fmt(tier.rate)}/м²`}</span>
                 </div>
                 <p>{tier.desc}</p>
               </button>
@@ -307,14 +311,14 @@ export function EstimateCalculator({
               className={paymentMode === "full" ? "active" : ""}
               onClick={() => setPaymentMode("full")}
             >
-              100% оплата (−5%)
+              {discountPct > 0 ? `100% оплата (−${discountPct}%)` : "100% оплата"}
             </button>
             <button
               type="button"
               className={paymentMode === "mortgage" ? "active" : ""}
               onClick={() => setPaymentMode("mortgage")}
             >
-              Ипотека 14%
+              Ипотека {mortgagePct}%
             </button>
           </div>
 
@@ -380,7 +384,7 @@ export function EstimateCalculator({
           </div>
           {calc.discount > 0 && (
             <div className="est-line discount">
-              <span>Скидка 5% (100% оплата)</span>
+              <span>Скидка {discountPct}% (100% оплата)</span>
               <strong className="mono">−{fmt(calc.discount)}</strong>
             </div>
           )}
@@ -400,7 +404,7 @@ export function EstimateCalculator({
           <span>Итого «Под ключ»</span>
           <strong className="mono">{fmt(calc.totalUsd)}</strong>
           <small className="mono">
-            {fmt(Math.round(calc.totalUsd / selectedUnit.area))} / м² с учётом опций
+            {fmt(Math.round(calc.totalUsd / Math.max(1, selectedUnit.area)))} / м² с учётом опций
           </small>
         </div>
 

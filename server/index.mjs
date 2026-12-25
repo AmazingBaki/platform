@@ -60,6 +60,16 @@ async function releaseExpiredReservations() {
   );
 }
 
+function escapeTelegramHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+const VALID_UNIT_STATUSES = new Set(["available", "reserved", "sold"]);
+const VALID_DEAL_STAGES = new Set(["new", "contacted", "viewing", "reserved", "contract", "paid", "lost"]);
+
 async function sendTelegramAlert(project, text) {
   const token = String(project?.telegram_bot_token || "").trim();
   const chatId = String(project?.telegram_chat_id || "").trim();
@@ -305,7 +315,7 @@ const server = http.createServer(async (req, res) => {
 
       void sendTelegramAlert(
         project,
-        `🏢 <b>Новая заявка — ${project.name}</b>\n👤 ${clientName}\n📞 ${phone || email}\n💰 Бюджет: $${Math.round(budget).toLocaleString("ru-RU")}\n📌 ${reserveUnit ? "Бронь на 48ч оформлена" : "Запрос консультации"}\n📝 ${String(b.notes || "").slice(0, 300)}`
+        `🏢 <b>Новая заявка — ${escapeTelegramHtml(project.name)}</b>\n👤 ${escapeTelegramHtml(clientName)}\n📞 ${escapeTelegramHtml(phone || email)}\n💰 Бюджет: $${Math.round(budget).toLocaleString("ru-RU")}\n📌 ${reserveUnit ? "Бронь на 48ч оформлена" : "Запрос консультации"}\n📝 ${escapeTelegramHtml(String(b.notes || "").slice(0, 300))}`
       );
 
       return sendJson(res, 201, { id, ...(await getPublicProjectState(slug)) });
@@ -431,7 +441,10 @@ const server = http.createServer(async (req, res) => {
       const id = p.split("/")[3];
       const { rows } = await pool.query("SELECT * FROM projects WHERE id = $1", [id]);
       if (!rows[0]) return sendJson(res, 404, { error: "Проект не найден" });
-      const result = await sendTelegramAlert(rows[0], `✅ Тестовое уведомление PlanFlow CRM — ${rows[0].name}`);
+      const result = await sendTelegramAlert(
+        rows[0],
+        `✅ Тестовое уведомление PlanFlow CRM — ${escapeTelegramHtml(rows[0].name)}`
+      );
       return sendJson(res, 200, {
         ok: true,
         sent: result.sent,
@@ -548,11 +561,19 @@ const server = http.createServer(async (req, res) => {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может менять цены" });
       const b = await readBody(req);
       const projectId = String(b.project_id || "").trim();
-      const rooms = b.rooms ? Number(b.rooms) : 0;
-      const minFloor = Number(b.min_floor || 1);
-      const maxFloor = Number(b.max_floor || 99);
-      const percent = b.percent !== undefined ? Number(b.percent) : 0;
-      const deltaPerM2 = b.delta_per_m2 !== undefined ? Number(b.delta_per_m2) : 0;
+      const rooms = b.rooms !== undefined && b.rooms !== null && b.rooms !== "" ? Number(b.rooms) : 0;
+      const minFloor = b.min_floor !== undefined && b.min_floor !== null && b.min_floor !== "" ? Number(b.min_floor) : 1;
+      const maxFloor = b.max_floor !== undefined && b.max_floor !== null && b.max_floor !== "" ? Number(b.max_floor) : 99;
+      const percent = b.percent !== undefined && b.percent !== null && b.percent !== "" ? Number(b.percent) : 0;
+      const deltaPerM2 = b.delta_per_m2 !== undefined && b.delta_per_m2 !== null && b.delta_per_m2 !== "" ? Number(b.delta_per_m2) : 0;
+
+      if (
+        !Number.isFinite(rooms) || rooms < 0 ||
+        !Number.isFinite(minFloor) || !Number.isFinite(maxFloor) || minFloor > maxFloor ||
+        !Number.isFinite(percent) || !Number.isFinite(deltaPerM2)
+      ) {
+        return sendJson(res, 400, { error: "Некорректные числовые параметры переоценки" });
+      }
       if (!projectId || (!percent && !deltaPerM2)) {
         return sendJson(res, 400, { error: "Укажите проект и процент или изменение цены за м²" });
       }
@@ -563,13 +584,29 @@ const server = http.createServer(async (req, res) => {
         params.push(rooms);
         conds.push(`rooms = $${params.length}`);
       }
-      const { rows: targets } = await pool.query(`SELECT id, area, price_per_m2 FROM units WHERE ${conds.join(" AND ")}`, params);
-      for (const u of targets) {
-        const nextPpm = Math.max(300, Math.round(u.price_per_m2 * (1 + percent / 100) + deltaPerM2));
-        const nextPrice = Math.round(u.area * nextPpm);
-        await pool.query("UPDATE units SET price_per_m2 = $1, price = $2 WHERE id = $3", [nextPpm, nextPrice, u.id]);
+
+      const client = await pool.connect();
+      let updatedCount = 0;
+      try {
+        await client.query("BEGIN");
+        const { rows: targets } = await client.query(
+          `SELECT id, area, price_per_m2 FROM units WHERE ${conds.join(" AND ")}`,
+          params
+        );
+        for (const u of targets) {
+          const nextPpm = Math.max(300, Math.round(u.price_per_m2 * (1 + percent / 100) + deltaPerM2));
+          const nextPrice = Math.round(u.area * nextPpm);
+          await client.query("UPDATE units SET price_per_m2 = $1, price = $2 WHERE id = $3", [nextPpm, nextPrice, u.id]);
+        }
+        updatedCount = targets.length;
+        await client.query("COMMIT");
+      } catch (txErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
       }
-      return sendJson(res, 200, { updated_count: targets.length, ...(await getFullAdminState(user)) });
+      return sendJson(res, 200, { updated_count: updatedCount, ...(await getFullAdminState(user)) });
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/projects/")) {
@@ -736,23 +773,45 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/units") {
       if (user.role !== "admin") return sendJson(res, 403, { error: "Только администратор может добавлять квартиры" });
       const b = await readBody(req);
+      const projectId = String(b.project_id || "").trim();
+      if (!projectId) return sendJson(res, 400, { error: "Укажите project_id" });
+
+      const status = b.status ?? "available";
+      if (!VALID_UNIT_STATUSES.has(status)) {
+        return sendJson(res, 400, { error: "Некорректный статус квартиры" });
+      }
+
+      const floor = b.floor !== undefined && b.floor !== null && b.floor !== "" ? Number(b.floor) : 2;
+      const rooms = b.rooms !== undefined && b.rooms !== null && b.rooms !== "" ? Number(b.rooms) : 2;
+      const area = b.area !== undefined && b.area !== null && b.area !== "" ? Number(b.area) : 60;
+      const ppm = b.price_per_m2 !== undefined && b.price_per_m2 !== null && b.price_per_m2 !== "" ? Number(b.price_per_m2) : 1350;
+      const price = b.price !== undefined && b.price !== null && b.price !== "" ? Number(b.price) : Math.round(area * ppm);
+
+      if (
+        !Number.isFinite(floor) || floor <= 0 ||
+        !Number.isFinite(rooms) || rooms <= 0 ||
+        !Number.isFinite(area) || area <= 0 ||
+        !Number.isFinite(ppm) || ppm <= 0 ||
+        !Number.isFinite(price) || price <= 0
+      ) {
+        return sendJson(res, 400, { error: "Числовые параметры квартиры должны быть больше 0" });
+      }
+
       const id = `u-${crypto.randomUUID().slice(0, 6)}`;
-      const area = Number(b.area || 60);
-      const ppm = Number(b.price_per_m2 || 1350);
       await pool.query(
         `INSERT INTO units (id, project_id, code, building, floor, rooms, area, price_per_m2, price, status, notes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           id,
-          b.project_id,
-          b.code || `A-${Math.floor(100 + Math.random() * 899)}`,
-          b.building || "Подъезд 1",
-          Number(b.floor || 2),
-          Number(b.rooms || 2),
+          projectId,
+          String(b.code || "").trim() || `A-${Math.floor(100 + Math.random() * 899)}`,
+          String(b.building || "").trim() || "Подъезд 1",
+          floor,
+          rooms,
           area,
           ppm,
-          Math.round(area * ppm),
-          b.status || "available",
+          price,
+          status,
           b.notes || "",
         ]
       );
@@ -762,13 +821,38 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "PATCH" && p.startsWith("/api/units/")) {
       const id = p.split("/").pop();
       const b = await readBody(req);
+
+      const adminOnlyFields = ["code", "floor", "rooms", "area", "price_per_m2", "price"];
+      if (user.role !== "admin" && adminOnlyFields.some((f) => b[f] !== undefined)) {
+        return sendJson(res, 403, { error: "Только администратор может изменять параметры и цену квартиры" });
+      }
+
+      if (b.status !== undefined && !VALID_UNIT_STATUSES.has(b.status)) {
+        return sendJson(res, 400, { error: "Некорректный статус квартиры" });
+      }
+
       const { rows } = await pool.query("SELECT * FROM units WHERE id = $1", [id]);
       const cur = rows[0];
       if (!cur) return sendJson(res, 404, { error: "Unit not found" });
 
+      const nextCode = b.code !== undefined ? String(b.code).trim() : cur.code;
+      if (!nextCode) return sendJson(res, 400, { error: "Некорректный номер квартиры" });
+
+      const nextFloor = b.floor !== undefined ? Number(b.floor) : cur.floor;
+      const nextRooms = b.rooms !== undefined ? Number(b.rooms) : cur.rooms;
       const area = b.area !== undefined ? Number(b.area) : cur.area;
       const ppm = b.price_per_m2 !== undefined ? Number(b.price_per_m2) : cur.price_per_m2;
       const price = b.price !== undefined ? Number(b.price) : Math.round(area * ppm);
+
+      if (
+        !Number.isFinite(nextFloor) || nextFloor <= 0 ||
+        !Number.isFinite(nextRooms) || nextRooms <= 0 ||
+        !Number.isFinite(area) || area <= 0 ||
+        !Number.isFinite(ppm) || ppm <= 0 ||
+        !Number.isFinite(price) || price <= 0
+      ) {
+        return sendJson(res, 400, { error: "Числовые параметры квартиры должны быть больше 0" });
+      }
 
       const nextStatus = b.status ?? cur.status;
       const nextReservedUntil =
@@ -780,9 +864,9 @@ const server = http.createServer(async (req, res) => {
         `UPDATE units SET code = $1, floor = $2, rooms = $3, area = $4, price_per_m2 = $5, price = $6, status = $7, reserved_until = $8, notes = $9
          WHERE id = $10`,
         [
-          b.code ?? cur.code,
-          b.floor !== undefined ? Number(b.floor) : cur.floor,
-          b.rooms !== undefined ? Number(b.rooms) : cur.rooms,
+          nextCode,
+          nextFloor,
+          nextRooms,
           area,
           ppm,
           price,
@@ -799,31 +883,72 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/deals") {
       const b = await readBody(req);
       const id = `d-${crypto.randomUUID().slice(0, 8)}`;
-      const stage = b.stage || "new";
-      const unitId = b.unit_id || null;
+      const projectId = String(b.project_id || "").trim();
+      if (!projectId) return sendJson(res, 400, { error: "Укажите project_id" });
 
-      await pool.query(
-        `INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [
-          id,
-          b.project_id,
-          b.client_name || "Новый клиент",
-          b.phone || "",
-          b.email || "",
-          unitId,
-          stage,
-          Number(b.budget || 0),
-          b.manager || user.name.split(" ")[0],
-          b.source || "CRM",
-          b.notes || "",
-        ]
-      );
+      const stage = b.stage ?? "new";
+      if (!VALID_DEAL_STAGES.has(stage)) {
+        return sendJson(res, 400, { error: "Некорректный этап сделки" });
+      }
 
-      if (unitId && stage === "reserved") {
-        await pool.query("UPDATE units SET status = 'reserved', reserved_until = NOW() + INTERVAL '48 hours' WHERE id = $1", [unitId]);
-      } else if (unitId && stage === "paid") {
-        await pool.query("UPDATE units SET status = 'sold', reserved_until = NULL WHERE id = $1", [unitId]);
+      const budget = b.budget !== undefined && b.budget !== null && b.budget !== "" ? Number(b.budget) : 0;
+      if (!Number.isFinite(budget) || budget < 0) {
+        return sendJson(res, 400, { error: "Некорректный бюджет" });
+      }
+
+      const unitId = String(b.unit_id || "").trim() || null;
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        if (unitId) {
+          const unitCheck = await client.query(
+            "SELECT id FROM units WHERE id = $1 AND project_id = $2",
+            [unitId, projectId]
+          );
+          if (unitCheck.rowCount === 0) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Квартира не принадлежит выбранному проекту" });
+          }
+        }
+
+        await client.query(
+          `INSERT INTO deals (id, project_id, client_name, phone, email, unit_id, stage, budget, manager, source, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            id,
+            projectId,
+            b.client_name || "Новый клиент",
+            b.phone || "",
+            b.email || "",
+            unitId,
+            stage,
+            budget,
+            b.manager || user.name.split(" ")[0],
+            b.source || "CRM",
+            b.notes || "",
+          ]
+        );
+
+        if (unitId && (stage === "reserved" || stage === "contract")) {
+          await client.query(
+            "UPDATE units SET status = 'reserved', reserved_until = COALESCE(reserved_until, NOW() + INTERVAL '48 hours') WHERE id = $1 AND project_id = $2",
+            [unitId, projectId]
+          );
+        } else if (unitId && stage === "paid") {
+          await client.query(
+            "UPDATE units SET status = 'sold', reserved_until = NULL WHERE id = $1 AND project_id = $2",
+            [unitId, projectId]
+          );
+        }
+
+        await client.query("COMMIT");
+      } catch (txErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
       }
       return sendJson(res, 201, { id, ...(await getFullAdminState(user)) });
     }
@@ -831,40 +956,86 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "PATCH" && p.startsWith("/api/deals/")) {
       const id = p.split("/").pop();
       const b = await readBody(req);
-      const { rows } = await pool.query("SELECT * FROM deals WHERE id = $1", [id]);
-      const cur = rows[0];
-      if (!cur) return sendJson(res, 404, { error: "Deal not found" });
 
-      const nextStage = b.stage ?? cur.stage;
-      const nextUnitId = b.unit_id !== undefined ? b.unit_id || null : cur.unit_id;
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
 
-      await pool.query(
-        `UPDATE deals SET client_name = $1, phone = $2, email = $3, unit_id = $4, stage = $5, budget = $6, manager = $7, notes = $8
-         WHERE id = $9`,
-        [
-          b.client_name ?? cur.client_name,
-          b.phone ?? cur.phone,
-          b.email ?? cur.email,
-          nextUnitId,
-          nextStage,
-          b.budget !== undefined ? Number(b.budget) : cur.budget,
-          b.manager ?? cur.manager,
-          b.notes ?? cur.notes,
-          id,
-        ]
-      );
-
-      if (nextUnitId) {
-        if (nextStage === "reserved" || nextStage === "contract") {
-          await pool.query("UPDATE units SET status = 'reserved' WHERE id = $1", [nextUnitId]);
-        } else if (nextStage === "paid") {
-          await pool.query("UPDATE units SET status = 'sold' WHERE id = $1", [nextUnitId]);
+        const { rows } = await client.query("SELECT * FROM deals WHERE id = $1", [id]);
+        const cur = rows[0];
+        if (!cur) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 404, { error: "Deal not found" });
         }
+
+        const nextStage = b.stage ?? cur.stage;
+        if (!VALID_DEAL_STAGES.has(nextStage)) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: "Некорректный этап сделки" });
+        }
+
+        const nextBudget = b.budget !== undefined ? Number(b.budget) : cur.budget;
+        if (!Number.isFinite(nextBudget) || nextBudget < 0) {
+          await client.query("ROLLBACK");
+          return sendJson(res, 400, { error: "Некорректный бюджет" });
+        }
+
+        const nextUnitId = b.unit_id !== undefined ? (String(b.unit_id || "").trim() || null) : cur.unit_id;
+        if (nextUnitId) {
+          const unitCheck = await client.query(
+            "SELECT id FROM units WHERE id = $1 AND project_id = $2",
+            [nextUnitId, cur.project_id]
+          );
+          if (unitCheck.rowCount === 0) {
+            await client.query("ROLLBACK");
+            return sendJson(res, 400, { error: "Квартира не принадлежит проекту сделки" });
+          }
+        }
+
+        await client.query(
+          `UPDATE deals SET client_name = $1, phone = $2, email = $3, unit_id = $4, stage = $5, budget = $6, manager = $7, notes = $8
+           WHERE id = $9`,
+          [
+            b.client_name ?? cur.client_name,
+            b.phone ?? cur.phone,
+            b.email ?? cur.email,
+            nextUnitId,
+            nextStage,
+            nextBudget,
+            b.manager ?? cur.manager,
+            b.notes ?? cur.notes,
+            id,
+          ]
+        );
+
+        if (nextUnitId) {
+          if (nextStage === "reserved" || nextStage === "contract") {
+            await client.query(
+              "UPDATE units SET status = 'reserved', reserved_until = COALESCE(reserved_until, NOW() + INTERVAL '48 hours') WHERE id = $1 AND project_id = $2",
+              [nextUnitId, cur.project_id]
+            );
+          } else if (nextStage === "paid") {
+            await client.query(
+              "UPDATE units SET status = 'sold', reserved_until = NULL WHERE id = $1 AND project_id = $2",
+              [nextUnitId, cur.project_id]
+            );
+          }
+        }
+
+        await client.query("COMMIT");
+      } catch (txErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
       }
       return sendJson(res, 200, await getFullAdminState(user));
     }
 
     if (req.method === "DELETE" && p.startsWith("/api/deals/")) {
+      if (user.role === "broker") {
+        return sendJson(res, 403, { error: "Брокер не может удалять сделки" });
+      }
       const id = p.split("/").pop();
       await pool.query("DELETE FROM deals WHERE id = $1", [id]);
       return sendJson(res, 200, await getFullAdminState(user));

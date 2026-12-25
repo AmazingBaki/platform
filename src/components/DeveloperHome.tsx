@@ -4,13 +4,15 @@ import { formatMoney, type PublicProjectSummary } from "../types";
 
 interface Props {
   projects: PublicProjectSummary[];
+  loading?: boolean;
+  error?: string | null;
   onOpenProject: (slug: string) => void;
 }
 
-export const DeveloperHome: React.FC<Props> = ({ projects, onOpenProject }) => {
+export const DeveloperHome: React.FC<Props> = ({ projects, loading = false, error = null, onOpenProject }) => {
   const totalFree = projects.reduce((s, p) => s + (p.free_count || 0), 0);
   const priced = projects.filter((p) => p.min_price > 0);
-  const globalMinPrice = priced.length ? Math.min(...priced.map((p) => p.min_price)) : 55000;
+  const globalMinPrice = priced.length ? Math.min(...priced.map((p) => p.min_price)) : 0;
 
   return (
     <div className="site-root">
@@ -44,7 +46,7 @@ export const DeveloperHome: React.FC<Props> = ({ projects, onOpenProject }) => {
             </p>
             <div className="lux-hero-btns">
               <a href="#projects" className="lux-btn-gold">
-                Смотреть объекты ({projects.length}) <ArrowDown size={15} />
+                Смотреть объекты {loading ? "" : `(${projects.length})`} <ArrowDown size={15} />
               </a>
               <a href="#contacts" className="lux-btn-glass">Связаться с отделом продаж</a>
             </div>
@@ -52,15 +54,15 @@ export const DeveloperHome: React.FC<Props> = ({ projects, onOpenProject }) => {
             <div className="dev-hero-facts">
               <div className="dev-hf-item">
                 <span>Проектов в продаже</span>
-                <strong className="mono">{projects.length} ЖК</strong>
+                <strong className="mono">{loading ? "—" : `${projects.length} ЖК`}</strong>
               </div>
               <div className="dev-hf-item">
                 <span>Свободных квартир</span>
-                <strong className="mono">{totalFree} кв.</strong>
+                <strong className="mono">{loading ? "—" : `${totalFree} кв.`}</strong>
               </div>
               <div className="dev-hf-item">
                 <span>Стоимость от</span>
-                <strong className="mono">{formatMoney(globalMinPrice)}</strong>
+                <strong className="mono">{loading || !globalMinPrice ? "—" : formatMoney(globalMinPrice)}</strong>
               </div>
             </div>
           </div>
@@ -83,47 +85,57 @@ export const DeveloperHome: React.FC<Props> = ({ projects, onOpenProject }) => {
             </p>
           </div>
 
-          <div className="home-projects-grid">
-            {projects.map((pr) => (
-              <article
-                key={pr.id}
-                className="home-proj-card"
-                onClick={() => onOpenProject(pr.slug)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onOpenProject(pr.slug);
-                  }
-                }}
-              >
-                <div className="hpc-media">
-                  <img src={pr.facade_url || "/facade.jpg"} alt={pr.name} />
-                  <span className="hpc-badge mono">Свободно: {pr.free_count} кв.</span>
-                </div>
-
-                <div className="hpc-body">
-                  <div className="hpc-top">
-                    <h3>{pr.name}</h3>
-                    <strong className="mono hpc-price">от {formatMoney(pr.min_price)}</strong>
+          {loading ? (
+            <div className="dev-table-empty">
+              <p>Загрузка жилых комплексов...</p>
+            </div>
+          ) : error ? (
+            <div className="dev-table-empty">
+              <p>Не удалось загрузить список проектов: {error}</p>
+            </div>
+          ) : (
+            <div className="home-projects-grid">
+              {projects.map((pr) => (
+                <article
+                  key={pr.id}
+                  className="home-proj-card"
+                  onClick={() => onOpenProject(pr.slug)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenProject(pr.slug);
+                    }
+                  }}
+                >
+                  <div className="hpc-media">
+                    <img src={pr.facade_url || "/facade.jpg"} alt={pr.name} />
+                    <span className="hpc-badge mono">Свободно: {pr.free_count} кв.</span>
                   </div>
 
-                  <div className="hpc-meta">
-                    <span><MapPin size={14} /> {pr.address || "Бишкек"}</span>
-                    <span><Calendar size={14} /> Сдача: {pr.delivery_date}</span>
-                    <span><Building2 size={14} /> {pr.floors_count} этажей</span>
-                  </div>
+                  <div className="hpc-body">
+                    <div className="hpc-top">
+                      <h3>{pr.name}</h3>
+                      <strong className="mono hpc-price">от {formatMoney(pr.min_price)}</strong>
+                    </div>
 
-                  <div className="hpc-foot">
-                    <span className="hpc-link">
-                      Открыть страницу проекта <ArrowUpRight size={15} />
-                    </span>
+                    <div className="hpc-meta">
+                      <span><MapPin size={14} /> {pr.address || "Бишкек"}</span>
+                      <span><Calendar size={14} /> Сдача: {pr.delivery_date}</span>
+                      <span><Building2 size={14} /> {pr.floors_count} этажей</span>
+                    </div>
+
+                    <div className="hpc-foot">
+                      <span className="hpc-link">
+                        Открыть страницу проекта <ArrowUpRight size={15} />
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -170,10 +182,6 @@ export const DeveloperHome: React.FC<Props> = ({ projects, onOpenProject }) => {
             <p className="muted" style={{ maxWidth: 380, marginTop: 12 }}>
               Центральный офис продаж открыт ежедневно. Покажем архитектурные макеты всех комплексов и подберём оптимальную схему оплаты.
             </p>
-            <div className="lux-contacts">
-              <span><MapPin size={15} /> ул. Токомбаева, 26, Бишкек</span>
-              <span className="mono"><Phone size={15} /> +996 555 000 120</span>
-            </div>
           </div>
 
           <div className="dev-office-box">

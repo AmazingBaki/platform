@@ -148,8 +148,8 @@ export const CompareDrawer: React.FC<Props> = ({
 
                   {u.view_label && <p className="cmp-view-note">{u.view_label}</p>}
 
-                  <a
-                    href="#calculator"
+                  <button
+                    type="button"
                     className="lux-btn-gold full"
                     onClick={() => {
                       onSelectForEstimate(u);
@@ -157,7 +157,7 @@ export const CompareDrawer: React.FC<Props> = ({
                     }}
                   >
                     Рассчитать смету <ArrowUpRight size={14} />
-                  </a>
+                  </button>
                 </div>
               ))}
             </div>
