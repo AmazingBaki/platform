@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUpRight, Box, Building2, Clock, Heart, MapPi
 import { api } from "../api";
 import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
+import { BirgroupMasterplan } from "./BirgroupMasterplan";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 import { CompareDrawer } from "./CompareDrawer";
 import { LocationMap } from "./LocationMap";
@@ -37,8 +38,8 @@ export const DeveloperSite: React.FC<Props> = ({
   const freeUnits = units.filter((u) => u.status === "available");
   const minPrice = freeUnits.length ? Math.min(...freeUnits.map((u) => u.price)) : 65000;
 
-  // Unified selector view mode: Facade vs 3D Map vs Table
-  const [selectorView, setSelectorView] = useState<"facade" | "3d" | "table">("facade");
+  // Unified selector view mode: Photorealistic 3D Masterplan (default, birgroup.uz style) vs 3D Orbit vs Table
+  const [selectorView, setSelectorView] = useState<"masterplan" | "3d" | "table">("masterplan");
 
   // Shared filter, building filter, budget, sort & pagination (works for both Facade and Table views)
   const [catRooms, setCatRooms] = useState<number>(0);
@@ -178,8 +179,8 @@ export const DeveloperSite: React.FC<Props> = ({
           </div>
 
           <nav className="lux-links" aria-label="Навигация">
-            <a href="#selector" onClick={() => setSelectorView("facade")}>Фасад</a>
-            <a href="#selector" onClick={() => setSelectorView("3d")}>3D-карта</a>
+            <a href="#selector" onClick={() => setSelectorView("masterplan")}>3D-генплан</a>
+            <a href="#selector" onClick={() => setSelectorView("3d")}>3D-модель</a>
             <a href="#selector" onClick={() => setSelectorView("table")}>Таблица</a>
             <button
               type="button"
@@ -208,11 +209,11 @@ export const DeveloperSite: React.FC<Props> = ({
               {cms.hero_lead}
             </p>
             <div className="lux-hero-btns">
-              <a href="#selector" className="lux-btn-gold" onClick={() => setSelectorView("facade")}>
-                Выбрать этаж на фасаде <ArrowDown size={15} />
+              <a href="#selector" className="lux-btn-gold" onClick={() => setSelectorView("masterplan")}>
+                Выбрать на 3D-генплане <ArrowDown size={15} />
               </a>
-              <a href="#selector" className="lux-btn-glass" onClick={() => setSelectorView("3d")}>
-                <Box size={15} /> Открыть 3D-карту
+              <a href="#selector" className="lux-btn-glass" onClick={() => setSelectorView("table")}>
+                Таблица квартир ({freeUnits.length})
               </a>
             </div>
 
@@ -327,11 +328,11 @@ export const DeveloperSite: React.FC<Props> = ({
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={selectorView === "facade"}
-                  aria-label="Вид на фасаде"
-                  title="Фото фасада"
-                  className={selectorView === "facade" ? "active" : ""}
-                  onClick={() => setSelectorView("facade")}
+                  aria-selected={selectorView === "masterplan"}
+                  aria-label="3D-генплан комплекса"
+                  title="3D-генплан (корпуса и этажи)"
+                  className={selectorView === "masterplan" ? "active" : ""}
+                  onClick={() => setSelectorView("masterplan")}
                 >
                   <Building2 size={15} />
                 </button>
@@ -339,8 +340,8 @@ export const DeveloperSite: React.FC<Props> = ({
                   type="button"
                   role="tab"
                   aria-selected={selectorView === "3d"}
-                  aria-label="Интерактивная 3D-карта"
-                  title="3D-карта дома"
+                  aria-label="Интерактивная 3D-модель 360°"
+                  title="3D-модель 360°"
                   className={selectorView === "3d" ? "active" : ""}
                   onClick={() => setSelectorView("3d")}
                 >
@@ -361,18 +362,31 @@ export const DeveloperSite: React.FC<Props> = ({
             </div>
           </div>
 
-          {selectorView === "facade" ? (
+          {selectorView === "masterplan" ? (
             <div className="site-widget-shell">
-              <PublicViewer
+              <BirgroupMasterplan
                 data={data}
-                onDataChange={onDataChange}
-                notify={notify}
+                filterRooms={catRooms}
+                filterMaxPrice={catMaxPrice}
+                filterBuilding={catBuilding}
+                onChangeFilterRooms={(r) => {
+                  setCatRooms(r);
+                  setVisibleCount(10);
+                }}
                 shortlistIds={shortlistIds}
                 onToggleShortlist={toggleShortlist}
-                externalFilterRooms={catRooms}
-                externalFilterMaxPrice={catMaxPrice}
-                externalFilterBuilding={catBuilding}
-                hideFacadeTopBar
+                onOpenEstimate={(unit) => openEstimateFor(unit)}
+                onBookUnit={(unit) => {
+                  setPendingEstimate({
+                    unit,
+                    totalUsd: unit.price,
+                    monthlyUsd: 0,
+                    downPaymentUsd: unit.price,
+                    finishLabel: "Без ремонта (черновая)",
+                    paymentLabel: "Запрос с 3D-генплана",
+                    notesText: `Заявка с 3D-генплана: кв. ${unit.code} (${unit.building}, ${unit.floor} этаж, ${unit.rooms}К, ${unit.area} м²)`,
+                  });
+                }}
               />
             </div>
           ) : selectorView === "3d" ? (
