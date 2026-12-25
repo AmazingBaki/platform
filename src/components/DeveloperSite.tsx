@@ -1,8 +1,7 @@
 import React, { Suspense, useEffect, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUpRight, Box, Building2, Clock, Heart, MapPin, Phone, Rows2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, Box, Building2, Clock, Heart, LayoutGrid, MapPin, Phone, Rows2, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
-import { PublicViewer } from "./PublicViewer";
 import { BirgroupMasterplan } from "./BirgroupMasterplan";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 import { CompareDrawer } from "./CompareDrawer";
@@ -40,6 +39,7 @@ export const DeveloperSite: React.FC<Props> = ({
 
   // Unified selector view mode: Photorealistic 3D Masterplan (default, birgroup.uz style) vs 3D Orbit vs Table
   const [selectorView, setSelectorView] = useState<"masterplan" | "3d" | "table">("masterplan");
+  const [focusUnitId, setFocusUnitId] = useState<string | null>(null);
 
   // Shared filter, building filter, budget, sort & pagination (works for both Facade and Table views)
   const [catRooms, setCatRooms] = useState<number>(0);
@@ -132,13 +132,21 @@ export const DeveloperSite: React.FC<Props> = ({
   const [leadName, setLeadName] = useState("");
   const [leadPhone, setLeadPhone] = useState("");
   const [leadEmail, setLeadEmail] = useState("");
+  const [reserveNow, setReserveNow] = useState(true);
   const [leadSending, setLeadSending] = useState(false);
+
+  useEffect(() => {
+    if (pendingEstimate) {
+      setReserveNow(pendingEstimate.unit.status === "available");
+    }
+  }, [pendingEstimate]);
 
   async function submitEstimateLead(e: React.FormEvent) {
     e.preventDefault();
     if (!pendingEstimate || !leadName.trim() || !leadPhone.trim()) return;
     setLeadSending(true);
     try {
+      const shouldReserve = pendingEstimate.unit.status === "available" && reserveNow;
       const res = await api.submitPublicLead(project.slug, {
         client_name: leadName.trim(),
         phone: leadPhone.trim(),
@@ -147,14 +155,18 @@ export const DeveloperSite: React.FC<Props> = ({
         budget: pendingEstimate.totalUsd,
         source: "Калькулятор сметы",
         notes: pendingEstimate.notesText,
-        reserve_unit: false,
+        reserve_unit: shouldReserve,
       });
       onDataChange(res);
       setPendingEstimate(null);
       setLeadName("");
       setLeadPhone("");
       setLeadEmail("");
-      notify(`Смета по кв. ${pendingEstimate.unit.code} отправлена в отдел продаж!`);
+      notify(
+        shouldReserve
+          ? `Квартира ${pendingEstimate.unit.code} забронирована на 48 часов!`
+          : `Заявка по кв. ${pendingEstimate.unit.code} отправлена в отдел продаж!`
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : "Не удалось отправить смету");
     } finally {
@@ -369,13 +381,11 @@ export const DeveloperSite: React.FC<Props> = ({
                 filterRooms={catRooms}
                 filterMaxPrice={catMaxPrice}
                 filterBuilding={catBuilding}
-                onChangeFilterRooms={(r) => {
-                  setCatRooms(r);
-                  setVisibleCount(10);
-                }}
                 shortlistIds={shortlistIds}
                 onToggleShortlist={toggleShortlist}
                 onOpenEstimate={(unit) => openEstimateFor(unit)}
+                focusUnitId={focusUnitId}
+                onConsumeFocusUnit={() => setFocusUnitId(null)}
                 onBookUnit={(unit) => {
                   setPendingEstimate({
                     unit,
@@ -480,6 +490,16 @@ export const DeveloperSite: React.FC<Props> = ({
                                   </button>
                                   <button
                                     type="button"
+                                    className="dct-plan-btn"
+                                    onClick={() => {
+                                      setFocusUnitId(u.id);
+                                      setSelectorView("masterplan");
+                                    }}
+                                  >
+                                    <LayoutGrid size={13} /> Планировка
+                                  </button>
+                                  <button
+                                    type="button"
                                     className="dct-est-btn"
                                     onClick={() => openEstimateFor(u)}
                                   >
@@ -565,9 +585,19 @@ export const DeveloperSite: React.FC<Props> = ({
               <input required placeholder="Ваше имя *" value={leadName} onChange={(e) => setLeadName(e.target.value)} />
               <input required placeholder="Телефон (+996 ...) *" value={leadPhone} onChange={(e) => setLeadPhone(e.target.value)} />
               <input type="email" placeholder="E-mail для отправки PDF (необязательно)" value={leadEmail} onChange={(e) => setLeadEmail(e.target.value)} />
+              {pendingEstimate.unit.status === "available" && (
+                <label className="o2-m-check">
+                  <input type="checkbox" checked={reserveNow} onChange={(e) => setReserveNow(e.target.checked)} />
+                  <span>Забронировать квартиру на 48 часов</span>
+                </label>
+              )}
             </div>
             <button type="submit" className="o2-m-submit" disabled={leadSending}>
-              {leadSending ? "Отправка..." : "Отправить смету менеджеру"}
+              {leadSending
+                ? "Отправка..."
+                : pendingEstimate.unit.status === "available" && reserveNow
+                  ? "Забронировать и отправить"
+                  : "Отправить заявку менеджеру"}
             </button>
           </form>
         </div>

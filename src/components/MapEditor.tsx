@@ -39,7 +39,10 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [upKind, setUpKind] = useState<"masterplan" | "floor">("masterplan");
   const [upName, setUpName] = useState("");
-  const [upFloor, setUpFloor] = useState<number>(projArtboards.length + 1);
+  const [upFloor, setUpFloor] = useState<number>(() => {
+    const floorArtboards = projArtboards.filter((a) => a.kind === "floor");
+    return Math.max(1, ...floorArtboards.map((a) => a.floor_number)) + 1;
+  });
   const [upImg, setUpImg] = useState<{ url: string; width: number; height: number } | null>(null);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -141,7 +144,15 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     if (!artboard) return;
     const pt = getSvgPoint(e);
     if (tool === "polygon") {
-      setDraftPts((prev) => [...prev, pt]);
+      if (e.detail > 1) return;
+      setDraftPts((prev) => {
+        if (prev.length > 0) {
+          const last = prev[prev.length - 1];
+          const dist = Math.hypot(pt[0] - last[0], pt[1] - last[1]);
+          if (dist < 3) return prev;
+        }
+        return [...prev, pt];
+      });
       return;
     }
     if (tool === "pin") {
@@ -229,6 +240,20 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     }
   }
 
+  const mouseUpRef = useRef(handleSvgMouseUp);
+  mouseUpRef.current = handleSvgMouseUp;
+
+  useEffect(() => {
+    if (!dragVertex && !rectStart) return;
+    const onWindowMouseUp = () => {
+      void mouseUpRef.current();
+    };
+    window.addEventListener("mouseup", onWindowMouseUp);
+    return () => {
+      window.removeEventListener("mouseup", onWindowMouseUp);
+    };
+  }, [dragVertex, rectStart]);
+
   function readImageWithSize(file: File): Promise<{ url: string; width: number; height: number }> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -296,12 +321,25 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
     if (!file || !artboard) return;
     try {
       const imgData = await readImageWithSize(file);
-      const res = await api.updateArtboard(artboard.id, {
+      const oldH = artboard.height || 562;
+      const newH = imgData.height;
+      let latestState = await api.updateArtboard(artboard.id, {
         image_url: imgData.url,
         width: imgData.width,
-        height: imgData.height,
+        height: newH,
       });
-      onStateChange(res);
+      if (oldH > 0 && newH !== oldH) {
+        const ratio = newH / oldH;
+        const artboardShapes = state.shapes.filter((s) => s.artboard_id === artboard.id && s.points.length > 0);
+        for (const s of artboardShapes) {
+          const scaledPts: [number, number][] = s.points.map(([x, y]) => [
+            x,
+            Math.max(0, Math.min(newH, Math.round(y * ratio))),
+          ]);
+          latestState = await api.updateShape(s.id, { points: scaledPts });
+        }
+      }
+      onStateChange(latestState);
       notify(`Фото для «${artboard.name}» обновлено`);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Не удалось заменить фото");
@@ -388,7 +426,8 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
             type="button"
             className="btn-accent sm"
             onClick={() => {
-              setUpFloor(projArtboards.filter((a) => a.kind === "floor").length + 2);
+              const floorArtboards = projArtboards.filter((a) => a.kind === "floor");
+              setUpFloor(Math.max(1, ...floorArtboards.map((a) => a.floor_number)) + 1);
               setUpName("");
               setUpImg(null);
               setShowUploadModal(true);
@@ -488,7 +527,6 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                   onDoubleClick={tool === "polygon" ? finishPolygon : undefined}
                   onMouseDown={handleSvgMouseDown}
                   onMouseMove={handleSvgMouseMove}
-                  onMouseUp={handleSvgMouseUp}
                 >
                   {shapes.filter((s) => s.visible).map((s) => {
                     const col = getShapeColor(s);
@@ -619,7 +657,7 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                   >
                     <option value="">— не выбрано —</option>
                     {projArtboards
-                      .filter((a) => a.id !== artboard.id)
+                      .filter((a) => a.kind === "floor" && a.id !== artboard.id)
                       .map((a) => (
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}
@@ -633,11 +671,32 @@ export const MapEditor: React.FC<Props> = ({ state, projectId, onStateChange, no
                     onChange={(e) => patchSelected({ unit_id: e.target.value || null })}
                   >
                     <option value="">— не привязана —</option>
-                    {projUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        Кв. {u.code} · {u.rooms}К · {u.area} м²
-                      </option>
-                    ))}
+                    {(() => {
+                      const curFloorUnits = projUnits.filter((u) => u.floor === artboard?.floor_number);
+                      const otherFloorUnits = projUnits.filter((u) => u.floor !== artboard?.floor_number);
+                      return (
+                        <>
+                          {curFloorUnits.length > 0 && (
+                            <optgroup label={`Текущий этаж (${artboard?.floor_number} эт.)`}>
+                              {curFloorUnits.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  Кв. {u.code} · {u.building} · {u.floor} эт. · {u.rooms}К · {u.area} м²
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {otherFloorUnits.length > 0 && (
+                            <optgroup label="Другие этажи">
+                              {otherFloorUnits.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  Кв. {u.code} · {u.building} · {u.floor} эт. · {u.rooms}К · {u.area} м²
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </>
+                      );
+                    })()}
                   </select>
                 </label>
               )}

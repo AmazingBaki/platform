@@ -230,7 +230,7 @@ export async function initSchema() {
       await client.query(
         `INSERT INTO projects (id, slug, name, address, delivery_date, floors_count, accent_color)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        ["proj-panorama", "panorama", "ЖК «Панорама Парк»", "пр. Ч. Айтматова, 48", "II кв. 2027", 8, "#1B5E43"]
+        ["proj-panorama", "panorama", "ЖК «Панорама Парк»", "пр. Ч. Айтматова, 48", "II кв. 2027", 6, "#1B5E43"]
       );
 
       await client.query(
@@ -303,6 +303,11 @@ export async function initSchema() {
         }
       }
     }
+
+    // Ensure existing Panorama seed has accurate floors_count (6 instead of 8)
+    await client.query(
+      `UPDATE projects SET floors_count = 6 WHERE id = 'proj-panorama' AND floors_count = 8`
+    );
 
     await client.query("COMMIT");
   } catch (err) {
