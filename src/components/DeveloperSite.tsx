@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUpRight, Building2, Clock, Heart, MapPin, Phone, Rows2, X } from "lucide-react";
+import React, { Suspense, useEffect, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, Box, Building2, Clock, Heart, MapPin, Phone, Rows2, X } from "lucide-react";
 import { api } from "../api";
 import { formatMoney, getSiteContent, STATUS_META, type PublicProjectState, type PublicProjectSummary, type Unit } from "../types";
 import { PublicViewer } from "./PublicViewer";
 import { EstimateCalculator, type EstimateSummary } from "./EstimateCalculator";
 import { CompareDrawer } from "./CompareDrawer";
 import { LocationMap } from "./LocationMap";
+
+const Building3DExplorer = React.lazy(() =>
+  import("./Building3DExplorer").then((m) => ({ default: m.Building3DExplorer }))
+);
 
 interface Props {
   data: PublicProjectState;
@@ -33,8 +37,8 @@ export const DeveloperSite: React.FC<Props> = ({
   const freeUnits = units.filter((u) => u.status === "available");
   const minPrice = freeUnits.length ? Math.min(...freeUnits.map((u) => u.price)) : 65000;
 
-  // Unified selector view mode: Facade vs Table
-  const [selectorView, setSelectorView] = useState<"facade" | "table">("facade");
+  // Unified selector view mode: Facade vs 3D Map vs Table
+  const [selectorView, setSelectorView] = useState<"facade" | "3d" | "table">("facade");
 
   // Shared filter, building filter, budget, sort & pagination (works for both Facade and Table views)
   const [catRooms, setCatRooms] = useState<number>(0);
@@ -174,8 +178,9 @@ export const DeveloperSite: React.FC<Props> = ({
           </div>
 
           <nav className="lux-links" aria-label="Навигация">
-            <a href="#selector" onClick={() => setSelectorView("facade")}>Выбор на фасаде</a>
-            <a href="#selector" onClick={() => setSelectorView("table")}>Таблица квартир</a>
+            <a href="#selector" onClick={() => setSelectorView("facade")}>Фасад</a>
+            <a href="#selector" onClick={() => setSelectorView("3d")}>3D-карта</a>
+            <a href="#selector" onClick={() => setSelectorView("table")}>Таблица</a>
             <button
               type="button"
               className="lux-nav-link-btn"
@@ -206,8 +211,8 @@ export const DeveloperSite: React.FC<Props> = ({
               <a href="#selector" className="lux-btn-gold" onClick={() => setSelectorView("facade")}>
                 Выбрать этаж на фасаде <ArrowDown size={15} />
               </a>
-              <a href="#selector" className="lux-btn-glass" onClick={() => setSelectorView("table")}>
-                Табличный вид ({freeUnits.length})
+              <a href="#selector" className="lux-btn-glass" onClick={() => setSelectorView("3d")}>
+                <Box size={15} /> Открыть 3D-карту
               </a>
             </div>
 
@@ -324,11 +329,22 @@ export const DeveloperSite: React.FC<Props> = ({
                   role="tab"
                   aria-selected={selectorView === "facade"}
                   aria-label="Вид на фасаде"
-                  title="Вид на фасаде"
+                  title="Фото фасада"
                   className={selectorView === "facade" ? "active" : ""}
                   onClick={() => setSelectorView("facade")}
                 >
                   <Building2 size={15} />
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectorView === "3d"}
+                  aria-label="Интерактивная 3D-карта"
+                  title="3D-карта дома"
+                  className={selectorView === "3d" ? "active" : ""}
+                  onClick={() => setSelectorView("3d")}
+                >
+                  <Box size={15} />
                 </button>
                 <button
                   type="button"
@@ -358,6 +374,31 @@ export const DeveloperSite: React.FC<Props> = ({
                 externalFilterBuilding={catBuilding}
                 hideFacadeTopBar
               />
+            </div>
+          ) : selectorView === "3d" ? (
+            <div className="site-widget-shell">
+              <Suspense fallback={<div className="b3d-fallback"><p>Загрузка 3D-карты здания…</p></div>}>
+                <Building3DExplorer
+                  data={data}
+                  filterRooms={catRooms}
+                  filterMaxPrice={catMaxPrice}
+                  filterBuilding={catBuilding}
+                  shortlistIds={shortlistIds}
+                  onToggleShortlist={toggleShortlist}
+                  onOpenEstimate={(unit) => openEstimateFor(unit)}
+                  onBookUnit={(unit) => {
+                    setPendingEstimate({
+                      unit,
+                      totalUsd: unit.price,
+                      monthlyUsd: 0,
+                      downPaymentUsd: unit.price,
+                      finishLabel: "Без ремонта (черновая)",
+                      paymentLabel: "Запрос с 3D-карты",
+                      notesText: `Заявка с 3D-карты: кв. ${unit.code} (${unit.building}, ${unit.floor} этаж, ${unit.rooms}К, ${unit.area} м²)`,
+                    });
+                  }}
+                />
+              </Suspense>
             </div>
           ) : (
             <div className="stage-enter">

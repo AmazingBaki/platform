@@ -5360,3 +5360,349 @@ select option {
   color: #090a0d;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
+
+/* ============================================================================
+   INTERACTIVE 3D BUILDING & FLOOR CUTAWAY EXPLORER (THREE.JS)
+   ============================================================================ */
+.b3d-shell {
+  position: relative;
+  width: 100%;
+  height: clamp(460px, 64vh, 600px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0b0e14;
+  user-select: none;
+}
+.b3d-canvas-host {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+.b3d-canvas-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.b3d-fallback {
+  height: 460px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e14;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.b3d-top-left {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.b3d-sun-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(12, 14, 20, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.b3d-sun-pill button {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.68);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.b3d-sun-pill button:hover:not(.active) {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.08);
+}
+.b3d-sun-pill button.active {
+  background: #f5f5f7;
+  color: #090a0d;
+  font-weight: 600;
+}
+.b3d-reset-btn {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 14, 20, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #f5f5f7;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.b3d-reset-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.b3d-floor-rail {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: rgba(12, 14, 20, 0.8);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+}
+.b3d-rail-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 2px 4px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 2px;
+}
+.b3d-floor-rail button {
+  min-width: 48px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(245, 245, 247, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.b3d-floor-rail button small {
+  font-size: 10.5px;
+  color: var(--emerald);
+  font-weight: 600;
+}
+.b3d-floor-rail button:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f5f5f7;
+}
+.b3d-floor-rail button.active {
+  background: #f5f5f7;
+  color: #090a0d;
+}
+.b3d-floor-rail button.active small {
+  color: #090a0d;
+}
+.b3d-bottom-left {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 10;
+  pointer-events: none;
+}
+.b3d-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(12, 14, 20, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  color: rgba(245, 245, 247, 0.85);
+}
+.b3d-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.b3d-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.b3d-hint {
+  color: var(--ink-2);
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+.b3d-hover-card {
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(12, 14, 20, 0.88);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  min-width: 220px;
+}
+.b3d-hc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.b3d-hc-meta {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin-top: 4px;
+}
+.b3d-hc-price {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f5f5f7;
+  margin-top: 5px;
+}
+.b3d-unit-card {
+  position: absolute;
+  left: 14px;
+  top: 62px;
+  z-index: 15;
+  width: 276px;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(13, 15, 21, 0.9);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.b3d-uc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.b3d-uc-status {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.b3d-uc-head h3 {
+  margin: 2px 0 0;
+  font-size: 19px;
+  color: #f5f5f7;
+}
+.b3d-uc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.b3d-uc-grid > div {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.b3d-uc-grid span {
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+.b3d-uc-grid strong {
+  font-size: 13px;
+  color: #f5f5f7;
+}
+.b3d-uc-price-box {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.b3d-uc-price-box strong {
+  font-size: 20px;
+  color: #f5f5f7;
+}
+.b3d-uc-price-box span {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.b3d-uc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.b3d-uc-subactions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.b3d-sec-btn {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5f5f7;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.b3d-sec-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.b3d-sec-btn.active {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+.b3d-sec-btn.primary {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+@media (max-width: 640px) {
+  .b3d-shell {
+    height: 460px;
+  }
+  .b3d-hint {
+    display: none;
+  }
+  .b3d-unit-card {
+    left: 10px;
+    right: 70px;
+    width: auto;
+    top: auto;
+    bottom: 10px;
+    padding: 12px;
+  }
+}
